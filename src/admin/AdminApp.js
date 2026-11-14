@@ -9,6 +9,7 @@ import Categories from './Categories';
 import Presentations from './Presentations';
 import Reviews from './Reviews';
 import Orders from './Orders';
+import Stats from './Stats';
 import Subscribers from './Subscribers';
 import Settings from './Settings';
 import './admin.css';
@@ -24,6 +25,7 @@ function AdminLayout() {
         </div>
         <nav className="adm-nav">
           <NavLink to="/admin" end>Panel</NavLink>
+          <NavLink to="/admin/estadisticas">Estadísticas</NavLink>
           <NavLink to="/admin/productos">Productos</NavLink>
           <NavLink to="/admin/categorias">Categorías</NavLink>
           <NavLink to="/admin/presentaciones">Presentaciones</NavLink>
@@ -72,6 +74,7 @@ export default function AdminApp() {
         <Route element={<Guard />}>
           <Route element={<AdminLayout />}>
             <Route index element={<Dashboard />} />
+            <Route path="estadisticas" element={<Stats />} />
             <Route path="productos" element={<Products />} />
             <Route path="productos/nuevo" element={<ProductForm />} />
             <Route path="productos/:slug" element={<ProductForm />} />

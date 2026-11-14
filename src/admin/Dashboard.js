@@ -34,8 +34,11 @@ export default function Dashboard() {
   return (
     <section>
       <header className="adm-head">
-        <h2>Panel</h2>
-        <p>Resumen rápido de la tienda.</p>
+        <div>
+          <h2>Panel</h2>
+          <p>Resumen rápido de la tienda.</p>
+        </div>
+        <Link className="adm-btn" to="/admin/estadisticas">Ver estadísticas →</Link>
       </header>
       {err && <p className="adm-err">{err}</p>}
       <div className="adm-cards">

@@ -783,3 +783,229 @@
   .adm-var-head { display: none; }
   .adm-var-row { grid-template-columns: 48px 1fr 1fr; }
 }
+
+/* ============ Estadísticas ============ */
+.adm-stats-actions { align-items: center; }
+
+.adm-stats-currency {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--adm-mut);
+}
+
+.adm-stats-currency select {
+  font: inherit;
+  font-size: 13px;
+  padding: 8px 10px;
+  border: 1px solid var(--adm-line);
+  border-radius: 10px;
+  background: #fff;
+  color: var(--adm-ink);
+  cursor: pointer;
+}
+
+.adm-stats-filters { margin-bottom: 10px; }
+
+.adm-stats-compare {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin: 0 0 16px;
+  font-size: 13px;
+  color: var(--adm-mut);
+}
+
+.adm-stats-compare b { color: var(--adm-ink); }
+
+/* Tarjetas KPI */
+.adm-stats-kpis { grid-template-columns: repeat(auto-fit, minmax(165px, 1fr)); }
+
+.adm-stats-kpi { display: flex; flex-direction: column; gap: 2px; }
+
+.adm-stats-kpi b {
+  font-size: 23px;
+  line-height: 1.2;
+  word-break: break-word;
+}
+
+.adm-stats-kpi-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 6px;
+}
+
+.adm-stats-kpi-hint { font-size: 11.5px; color: var(--adm-mut); }
+
+.adm-stats-delta {
+  display: inline-block;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.adm-stats-delta.up { background: #dcf5e2; color: #1d7a34; }
+.adm-stats-delta.down { background: #ffe1df; color: #a11f18; }
+.adm-stats-delta.flat { background: #ecefe2; color: var(--adm-mut); }
+.adm-stats-delta.new { background: #d9ecff; color: #14558f; }
+
+/* Gráfico */
+.adm-stats-card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+
+.adm-stats-card-head h3 { margin: 0; }
+.adm-stats-card-head p { margin: 3px 0 0; }
+
+.adm-stats-toggle { display: flex; gap: 6px; flex-wrap: wrap; }
+
+.adm-stats-chart-wrap { overflow-x: auto; }
+
+.adm-stats-chart {
+  display: block;
+  width: 100%;
+  min-width: 520px;
+  height: auto;
+}
+
+.adm-stats-gridline { stroke: var(--adm-line); stroke-width: 1; stroke-dasharray: 3 4; }
+
+.adm-stats-axis {
+  fill: var(--adm-mut);
+  font-size: 11px;
+  font-family: inherit;
+}
+
+.adm-stats-bar { fill: var(--adm-accent); opacity: .85; }
+.adm-stats-bar:hover { opacity: 1; }
+.adm-stats-bar.orders { fill: #c4863f; }
+
+/* Paneles de dos columnas */
+.adm-stats-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 18px;
+  margin-bottom: 18px;
+}
+
+.adm-stats-grid > .adm-card { margin-bottom: 0; }
+
+.adm-stats-table td:nth-child(2),
+.adm-stats-table td:nth-child(3),
+.adm-stats-table td:nth-child(4),
+.adm-stats-table th:nth-child(2),
+.adm-stats-table th:nth-child(3),
+.adm-stats-table th:nth-child(4) {
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Rankings con barra */
+.adm-stats-rank {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.adm-stats-rank-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 10px;
+  font-size: 13.5px;
+}
+
+.adm-stats-rank-head b { font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+.adm-stats-meter {
+  height: 7px;
+  border-radius: 999px;
+  background: #ecefe2;
+  overflow: hidden;
+  margin: 5px 0 3px;
+}
+
+.adm-stats-meter span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--adm-accent);
+  min-width: 2px;
+}
+
+.adm-stats-secondary { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+
+.adm-stats-note {
+  margin: 0 0 10px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--adm-mut);
+}
+
+/* Impresión / PDF: solo el contenido de las estadísticas */
+@media print {
+  @page { margin: 14mm; }
+
+  .adm-side,
+  .adm-top,
+  .adm-head-actions,
+  .adm-stats-filters,
+  .adm-date-row,
+  .adm-stats-toggle,
+  .adm-stats-compare .adm-muted,
+  .adm-err {
+    display: none !important;
+  }
+
+  .adm,
+  .adm-plain,
+  .adm-body {
+    display: block;
+    width: auto;
+    max-width: none;
+    min-height: 0;
+    padding: 0;
+    margin: 0;
+    background: #fff;
+    color: #000;
+  }
+
+  .adm-stats { font-size: 12px; }
+
+  .adm-card,
+  .adm-stat {
+    break-inside: avoid;
+    page-break-inside: avoid;
+    border: 1px solid #bbb;
+    box-shadow: none;
+  }
+
+  .adm-stats-grid { grid-template-columns: 1fr 1fr; gap: 12px; }
+  .adm-stats-kpis { grid-template-columns: repeat(3, 1fr); }
+  .adm-stats-chart { min-width: 0; }
+
+  .adm-stats-delta,
+  .adm-stats-meter span {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  .adm-stats-note { color: #333; }
+}
