@@ -1,6 +1,10 @@
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams, Link } from 'react-router-dom';
-import { supabase, publicImageUrl, IMAGES_BUCKET } from '../data/supabase';
+import { DATA_SOURCE, supabase, publicImageUrl, IMAGES_BUCKET } from '../data/supabase';
+import {
+  getCategories, getPresentations, getProduct,
+  createProduct, updateProduct, saveVariants as apiSaveVariants, uploadImage
+} from '../data/api';
 
 const noAccents = (s) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 const slugify = (s) => noAccents(s.toLowerCase()).replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60);
@@ -26,6 +30,7 @@ export default function ProductForm() {
     sort_order: 1
   });
   const [variants, setVariants] = useState([emptyVariant()]);
+  const [productId, setProductId] = useState('');
   const [file, setFile] = useState(null);
   const [preview, setPreview] = useState('');
   const [saving, setSaving] = useState(false);
@@ -33,8 +38,25 @@ export default function ProductForm() {
   const [loading, setLoading] = useState(!isNew);
 
   useEffect(() => {
+    let alive = true;
+
+    if (DATA_SOURCE === 'api') {
+      Promise.all([getCategories(), getPresentations()])
+        .then(([catsData, presData]) => {
+          if (!alive) return;
+          setCats(catsData || []);
+          setPresList(presData || []);
+          if (isNew && catsData && catsData.length) {
+            setForm(f => ({ ...f, category_id: catsData[0].id }));
+          }
+        })
+        .catch(() => {});
+      return () => { alive = false; };
+    }
+
     supabase.from('categories').select('*').order('sort_order')
       .then(({ data, error }) => {
+        if (!alive) return;
         if (!error && data) {
           setCats(data);
           if (isNew && data.length) setForm(f => ({ ...f, category_id: data[0].id }));
@@ -42,21 +64,45 @@ export default function ProductForm() {
       });
     supabase.from('presentations').select('*').order('sort_order')
       .then(({ data, error }) => {
+        if (!alive) return;
         if (!error && data) setPresList(data);
       });
+    return () => { alive = false; };
   }, [isNew]);
 
   useEffect(() => {
     if (isNew) return;
     let alive = true;
     (async () => {
-      const { data, error } = await supabase.from('products').select('*').eq('slug', slug).single();
-      if (!alive) return;
-      if (error || !data) {
-        setErr('No encontramos el producto.');
-        setLoading(false);
-        return;
+      let data;
+      let vRows;
+
+      if (DATA_SOURCE === 'api') {
+        try {
+          const res = await getProduct(slug);
+          data = res.product;
+          vRows = res.variants;
+        } catch (e) {
+          if (!alive) return;
+          setErr('No encontramos el producto.');
+          setLoading(false);
+          return;
+        }
+      } else {
+        const pRes = await supabase.from('products').select('*').eq('slug', slug).single();
+        if (!alive) return;
+        if (pRes.error || !pRes.data) {
+          setErr('No encontramos el producto.');
+          setLoading(false);
+          return;
+        }
+        data = pRes.data;
+        const vRes = await supabase.from('variants').select('*').eq('product_id', data.id);
+        vRows = vRes.data;
       }
+
+      if (!alive) return;
+      setProductId(data.id);
       setForm(f => ({
         ...f,
         ...data,
@@ -71,10 +117,8 @@ export default function ProductForm() {
         active: data.active ?? true
       }));
       setLoading(false);
-      const vRes = await supabase.from('variants').select('*').eq('product_id', data.id);
-      if (!alive) return;
-      setVariants(vRes.data && vRes.data.length
-        ? vRes.data.map(v => {
+      setVariants(vRows && vRows.length
+        ? vRows.map(v => {
             const lbl = v.label ?? '';
             const m = lbl.match(/^([\d.,]+)\s*(\S+)$/);
             return {
@@ -119,6 +163,15 @@ export default function ProductForm() {
     const slugClean = (form.slug || slugify(form.name || '')).trim() || 'temp';
     const uploaded = [];
     for (const f of files) {
+      if (DATA_SOURCE === 'api') {
+        try {
+          const res = await uploadImage(f, slugClean);
+          uploaded.push(res.url);
+        } catch (er) {
+          setErr('No se pudo subir una imagen: ' + er.message);
+        }
+        continue;
+      }
       const ext = (f.name.split('.').pop() || 'jpg').toLowerCase();
       const path = `products/${slugClean}/var-${Date.now()}-${Math.random().toString(36).slice(2, 7)}.${ext}`;
       const { error: upError } = await supabase.storage.from(IMAGES_BUCKET).upload(path, f, { upsert: true });
@@ -161,13 +214,18 @@ export default function ProductForm() {
 
     let image = form.image || '';
     if (file) {
-      const ext = (file.name.split('.').pop() || 'jpg').toLowerCase();
-      const path = `products/${slugClean}/${Date.now()}.${ext}`;
-      const { error: upError } = await supabase.storage
-        .from(IMAGES_BUCKET)
-        .upload(path, file, { upsert: true });
-      if (upError) throw new Error('No se pudo subir la imagen: ' + upError.message);
-      image = publicImageUrl(path);
+      if (DATA_SOURCE === 'api') {
+        const res = await uploadImage(file, slugClean);
+        image = res.url;
+      } else {
+        const ext = (file.name.split('.').pop() || 'jpg').toLowerCase();
+        const path = `products/${slugClean}/${Date.now()}.${ext}`;
+        const { error: upError } = await supabase.storage
+          .from(IMAGES_BUCKET)
+          .upload(path, file, { upsert: true });
+        if (upError) throw new Error('No se pudo subir la imagen: ' + upError.message);
+        image = publicImageUrl(path);
+      }
     }
     if (!image) {
       const firstWithImg = variants.find(v => (v.images || []).length);
@@ -185,6 +243,15 @@ export default function ProductForm() {
       active: Boolean(form.active),
       sort_order: Number(form.sort_order) || 1
     };
+
+    if (DATA_SOURCE === 'api') {
+      if (isNew) {
+        const product = await createProduct(payload);
+        return product;
+      }
+      const product = await updateProduct(productId, payload);
+      return product;
+    }
 
     if (isNew) {
       const { data, error } = await supabase.from('products').insert([payload]).select();
@@ -212,9 +279,6 @@ export default function ProductForm() {
       throw new Error('Cada fila de precio requiere presentación, cantidad mayor a cero y precio mayor a cero.');
     }
 
-    const { error: delError } = await supabase.from('variants').delete().eq('product_id', productId);
-    if (delError) throw new Error(delError.message);
-
     const toInsert = variants
       .filter(v => v.presentation_id && Number(v.weight) > 0 && Number(v.price) > 0)
       .map(v => {
@@ -230,6 +294,15 @@ export default function ProductForm() {
           images: Array.isArray(v.images) ? v.images : []
         };
       });
+
+    if (DATA_SOURCE === 'api') {
+      await apiSaveVariants(productId, toInsert);
+      return;
+    }
+
+    const { error: delError } = await supabase.from('variants').delete().eq('product_id', productId);
+    if (delError) throw new Error(delError.message);
+
     const { error } = await supabase.from('variants').insert(toInsert);
     if (error) throw new Error('Error en precios: ' + error.message);
   };

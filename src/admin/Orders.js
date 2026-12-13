@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useMemo, useState } from 'react';
-import { supabase, configured } from '../data/supabase';
+import { DATA_SOURCE, supabase, configured } from '../data/supabase';
+import { getOrders, getProducts, updateOrder, deleteOrder } from '../data/api';
 import { fmtDate, fmtTime, dayKey, dayPrefix, fmtDayLong, money, ORDER_STATUS, STATUS_CLASS, STATUS_HINTS, STATUS_NOTIFY } from './helpers';
 import Notice from './Notice';
 
@@ -41,20 +42,43 @@ export default function Orders() {
 
   const load = async () => {
     setErr('');
-    const { data, error } = await supabase.from('orders')
-      .select('*')
-      .order('created_at', { ascending: false })
-      .limit(500);
-    if (error) { setErr(error.message); return; }
-    setOrders(data || []);
+    try {
+      if (DATA_SOURCE === 'api') {
+        setOrders(await getOrders());
+        return;
+      }
+      const { data, error } = await supabase.from('orders')
+        .select('*')
+        .order('created_at', { ascending: false })
+        .limit(500);
+      if (error) { setErr(error.message); return; }
+      setOrders(data || []);
+    } catch (e) {
+      setErr(e.message);
+    }
   };
 
   const loadStock = async () => {
-    if (!configured || !supabase) return;
-    const [{ data: prods }, { data: vars }] = await Promise.all([
-      supabase.from('products').select('id, name').eq('active', true),
-      supabase.from('variants').select('id, product_id')
-    ]);
+    if (!configured) return;
+    let prods;
+    let vars;
+    try {
+      if (DATA_SOURCE === 'api') {
+        const data = await getProducts();
+        prods = (data.products || []).filter(p => p.active);
+        vars = data.variants || [];
+      } else {
+        if (!supabase) return;
+        const [pRes, vRes] = await Promise.all([
+          supabase.from('products').select('id, name').eq('active', true),
+          supabase.from('variants').select('id, product_id')
+        ]);
+        prods = pRes.data || [];
+        vars = vRes.data || [];
+      }
+    } catch (e) {
+      return;
+    }
     // Productos activos por nombre (falle) y por id.
     const names = {};
     const activeProd = {};
@@ -121,6 +145,23 @@ export default function Orders() {
     // Marca CUÁNDO adquiere el pedido este estado: es la fecha por la que
     // después se agrupa y se filtra (no la de creación).
     const now = new Date().toISOString();
+
+    if (DATA_SOURCE === 'api') {
+      try {
+        const updated = await updateOrder(o.id, { status, status_updated_at: now });
+        setErr('');
+        setOrders(prev => prev.map(x => (x.id === o.id ? { ...x, ...updated } : x)));
+        setBusy(null);
+        notifyCustomer(o, status);
+        load();
+      } catch (e) {
+        setBusy(null);
+        setErr(e.message);
+        load();
+      }
+      return;
+    }
+
     let res = await supabase.from('orders').update({ status, status_updated_at: now }).eq('id', o.id).select();
     // Respaldo por si la columna aún no existe en la base (SQL pendiente).
     let noCol = false;
@@ -149,10 +190,18 @@ export default function Orders() {
   const remove = async (o) => {
     if (!window.confirm('¿Eliminar este pedido?')) return;
     setBusy(true);
-    const { error } = await supabase.from('orders').delete().eq('id', o.id);
+    try {
+      if (DATA_SOURCE === 'api') {
+        await deleteOrder(o.id);
+      } else {
+        const { error } = await supabase.from('orders').delete().eq('id', o.id);
+        if (error) throw error;
+      }
+      load();
+    } catch (e) {
+      setErr(e.message);
+    }
     setBusy(false);
-    if (error) { setErr(error.message); return; }
-    load();
   };
 
   // Abre WhatsApp del pedido (true = mensaje de confirmación).
@@ -165,16 +214,24 @@ export default function Orders() {
   const savePhone = async (o) => {
     const phone = phoneVal.trim();
     setBusy(o.id);
-    const { data, error } = await supabase.from('orders').update({ phone }).eq('id', o.id).select();
-    setBusy(null);
-    if (error || !data || data.length === 0) {
-      setErr(error ? error.message : 'No se pudo guardar el teléfono. ¿Sesión expirada?');
-      return;
+    try {
+      if (DATA_SOURCE === 'api') {
+        const updated = await updateOrder(o.id, { phone });
+        setOrders(prev => prev.map(x => (x.id === o.id ? { ...x, ...updated } : x)));
+      } else {
+        const { data, error } = await supabase.from('orders').update({ phone }).eq('id', o.id).select();
+        if (error || !data || data.length === 0) {
+          throw new Error(error ? error.message : 'No se pudo guardar el teléfono. ¿Sesión expirada?');
+        }
+        setOrders(prev => prev.map(x => (x.id === o.id ? { ...x, phone } : x)));
+      }
+      setErr('');
+      setEditPhone(null);
+      setPhoneVal('');
+    } catch (e) {
+      setErr(e.message);
     }
-    setErr('');
-    setOrders(prev => prev.map(x => (x.id === o.id ? { ...x, phone } : x)));
-    setEditPhone(null);
-    setPhoneVal('');
+    setBusy(null);
   };
 
   const isAvailable = (it) => {
@@ -468,10 +525,19 @@ export default function Orders() {
                               const val = e.target.value;
                               setBusy(o.id);
                               const upd = val === 'pagado' ? { payment_status: val, paid_at: new Date().toISOString() } : { payment_status: val };
-                              const { error } = await supabase.from('orders').update(upd).eq('id', o.id);
+                              try {
+                                if (DATA_SOURCE === 'api') {
+                                  const updated = await updateOrder(o.id, upd);
+                                  setOrders(prev => prev.map(x => x.id === o.id ? { ...x, ...updated } : x));
+                                } else {
+                                  const { error } = await supabase.from('orders').update(upd).eq('id', o.id);
+                                  if (error) throw error;
+                                  setOrders(prev => prev.map(x => x.id === o.id ? { ...x, ...upd } : x));
+                                }
+                              } catch (er) {
+                                setErr(er.message);
+                              }
                               setBusy(null);
-                              if (error) { setErr(error.message); return; }
-                              setOrders(prev => prev.map(x => x.id === o.id ? { ...x, ...upd } : x));
                             }}
                             title="Estado de pago"
                           >

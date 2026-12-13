@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useState } from 'react';
-import { configured, supabase, publicImageUrl, moneySettings, SETTINGS_KEYS } from './supabase';
+import { DATA_SOURCE, configured, supabase, publicImageUrl, moneySettings, SETTINGS_KEYS } from './supabase';
+import { getCatalog, createOrder } from './api';
 import { products as seedProducts, categories as seedCategories } from './products';
 import { SHOP } from './config';
 
@@ -47,15 +48,7 @@ function mapProduct(row, catBySlug, variantsByProduct, presById) {
   };
 }
 
-async function loadFromSupabase() {
-  const [{ data: cats }, { data: prods }, { data: vars }, { data: settings }, { data: presents }] = await Promise.all([
-    supabase.from('categories').select('*').order('sort_order'),
-    supabase.from('products').select('*').eq('active', true).order('sort_order'),
-    supabase.from('variants').select('*').order('weight'),
-    supabase.from('settings').select('key, value').in('key', SETTINGS_KEYS),
-    supabase.from('presentations').select('*')
-  ]);
-
+function buildCatalog({ cats, prods, vars, settings, presents }) {
   const catBySlug = {};
   (cats || []).forEach(c => { catBySlug[c.id] = c; });
 
@@ -73,6 +66,28 @@ async function loadFromSupabase() {
     categories: [...DEFAULT_CATS, ...(cats || []).map(c => ({ id: c.slug, label: c.label }))],
     shop: { ...SHOP, ...moneySettings(settings || []) }
   };
+}
+
+async function loadFromSupabase() {
+  const [{ data: cats }, { data: prods }, { data: vars }, { data: settings }, { data: presents }] = await Promise.all([
+    supabase.from('categories').select('*').order('sort_order'),
+    supabase.from('products').select('*').eq('active', true).order('sort_order'),
+    supabase.from('variants').select('*').order('weight'),
+    supabase.from('settings').select('key, value').in('key', SETTINGS_KEYS),
+    supabase.from('presentations').select('*')
+  ]);
+  return buildCatalog({ cats, prods, vars, settings, presents });
+}
+
+async function loadFromApi() {
+  const data = await getCatalog();
+  return buildCatalog({
+    cats: data.categories,
+    prods: data.products,
+    vars: data.variants,
+    settings: data.settings,
+    presents: data.presentations
+  });
 }
 
 // Tope (ms) de la pantalla de carga: aunque falte algo por descargar, a los
@@ -114,12 +129,16 @@ export function ShopProvider({ children }) {
     // (una espera infinita dejaría al visitante en pantalla en blanco).
     const revealTimer = setTimeout(() => { if (alive) setReady(true); }, BOOT_TIMEOUT_MS);
 
-    if (!configured || !supabase) {
+    const usingApi = DATA_SOURCE === 'api';
+
+    if (!usingApi && (!configured || !supabase)) {
       setState({ loading: false, products: seedProducts, categories: seedCategories, shop: SHOP });
       warm(seedProducts);
       return () => { alive = false; clearTimeout(revealTimer); };
     }
-    loadFromSupabase()
+
+    const loader = usingApi ? loadFromApi : loadFromSupabase;
+    loader()
       .then(data => {
         if (!alive) return;
         const okProducts = data.products && data.products.length > 0;
@@ -145,6 +164,21 @@ export function ShopProvider({ children }) {
 // Registra un pedido en la base. Devuelve { ok, error, data }.
 // Si Supabase no está configurado responde ok:false sin romper el checkout (sigue el flujo de WhatsApp).
 export async function submitOrder({ customerName, phone, items, total, shopName, paymentMethod = 'whatsapp', paymentStatus = 'pendiente' }) {
+  if (DATA_SOURCE === 'api') {
+    try {
+      const order = await createOrder({
+        customer_name: customerName,
+        phone,
+        items,
+        total,
+        payment_method: paymentMethod,
+        payment_status: paymentStatus
+      });
+      return { ok: true, error: null, data: order };
+    } catch (err) {
+      return { ok: false, error: err.message };
+    }
+  }
   if (!configured || !supabase) return { ok: false };
   try {
     const { data, error } = await supabase.from('orders').insert({

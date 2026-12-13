@@ -1,10 +1,11 @@
 import { useState } from 'react';
 import { Navigate, useNavigate } from 'react-router-dom';
-import { supabase } from '../data/supabase';
+import { DATA_SOURCE, supabase } from '../data/supabase';
+import { login as apiLogin } from '../data/api';
 import { useAdmin } from './AdminContext';
 
 export default function Login() {
-  const { session } = useAdmin();
+  const { session, refresh } = useAdmin();
   const navigate = useNavigate();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -17,6 +18,20 @@ export default function Login() {
     e.preventDefault();
     setErr('');
     setBusy(true);
+
+    if (DATA_SOURCE === 'api') {
+      try {
+        await apiLogin(email, password);
+        await refresh();
+        setBusy(false);
+        navigate('/admin', { replace: true });
+      } catch (er) {
+        setBusy(false);
+        setErr('Credenciales incorrectas.');
+      }
+      return;
+    }
+
     const { error } = await supabase.auth.signInWithPassword({ email, password });
     setBusy(false);
     if (error) {

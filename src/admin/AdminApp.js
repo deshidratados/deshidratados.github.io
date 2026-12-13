@@ -61,8 +61,8 @@ export default function AdminApp() {
     return (
       <div className="adm-plain">
         <div className="adm-card">
-          <h1>Falta configurar Supabase</h1>
-          <p>Define <code>REACT_APP_SUPABASE_URL</code> y <code>REACT_APP_SUPABASE_ANON_KEY</code> en tu archivo <code>.env.local</code> para usar el panel.</p>
+          <h1>Falta configurar el origen de datos</h1>
+          <p>Define <code>REACT_APP_DATA_SOURCE=api</code> para usar la API PHP propia, o las claves de Supabase en <code>.env.local</code> para el modo de respaldo.</p>
         </div>
       </div>
     );

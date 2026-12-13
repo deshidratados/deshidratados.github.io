@@ -1,138 +1,186 @@
 # Solaria · Deshidratados
 
-Tienda en línea de frutas y verduras deshidratadas hecha con **React (Create React App)** + **Supabase** y publicada en **GitHub Pages**. Incluye un panel de administración propio (tipo Django admin) en la ruta `/#/admin`.
+Tienda en línea de frutas y verduras deshidratadas. El frontend es **React
+(Create React App)**; la producción usa **PHP 7.3 + MariaDB 10.3** en el
+hosting compartido de ETECSA. El código conserva un **modo Supabase** de
+respaldo para desarrollo.
+
+- Tienda: `/`
+- Panel: `/#/admin`
+- API: `/api/…`
 
 ## Modelo de negocio
 
 - **El pedido siempre se entrega en Cuba.**
 - **El comprador puede estar en cualquier lugar del mundo**: muchos clientes piden desde el exterior para sus familias en la isla.
-- **No hay pasarela de pago.** El pago se cierra por WhatsApp, lo que permite aceptar Transfermóvil, depósito BPA/BANMET, tarjeta MLC, efectivo, remesa y cripto (USDT/TRON) sin depender de ningún procesador internacional.
+- **Pago por WhatsApp** (Transfermóvil, depósito BPA/BANMET, tarjeta MLC, efectivo, remesa, cripto). Enzona/QvaPay están previstos en el esquema y el panel, pendientes de credenciales y pruebas en sandbox.
+
+## Arquitectura
+
+```
+public/      build de React (DocumentRoot)
+api/         endpoints PHP; /api es un Alias de Apache
+config/      config.php con credenciales (fuera de public/)
+db/          esquema MariaDB idempotente + guía
+```
+
+- La API usa **sesiones PHP** + tabla `admin_users`; no hay Supabase Auth en producción.
+- El navegador solo conoce `/api`; las credenciales de base de datos viven en `config/config.php`.
+- Los pedidos se recalculan en el servidor desde `variants.price`; el navegador no puede alterar el total ni el estado de pago.
+- Las imágenes se guardan en `public/uploads/products/` y la base solo almacena rutas (`/uploads/products/...`).
+
+Guía de despliegue paso a paso: [`docs/DESPLIEGUE_ETECSA.md`](docs/DESPLIEGUE_ETECSA.md).
 
 ## Características
 
 - Catálogo con categorías, búsqueda y precios por presentación (gramos).
-- **Multi-moneda**: los precios se muestran en **CUP, USD o EUR**. Se detecta la moneda por el idioma del navegador y el visitante puede cambiarla con un selector. Los tipos de cambio se fijan manualmente desde el panel (no son automáticos).
-- Carrito de compras con resumen del pedido, total convertido y aviso de envío gratis.
-- Checkout corto: nombre + teléfono (44 países, Cuba por defecto) → registra el pedido en Supabase y abre WhatsApp con el pedido armado. El mensaje indica siempre que la entrega es en Cuba.
-- Reseñas de clientes con moderación (aprueba o rechaza desde el panel).
-- Boletín (newsletter) que guarda los suscriptores en la base de datos.
-- **Páginas legales** enlazadas en el pie: Envíos y pagos, Términos y condiciones, Aviso de privacidad y Aviso de cookies. El contenido se reescribe desde el panel sin tocar código.
-- Panel de administración: productos (galería de imágenes por presentación), categorías, presentaciones, reseñas, pedidos, suscriptores, configuración y documentos legales.
-- El pie de página se alimenta de la configuración: nada de datos fijos en el código.
-- Sin Supabase configurado, la tienda funciona con datos de demostración (`src/data/products.js`).
+- **Multi-moneda**: precios en **CUP, USD o EUR**. Detección por idioma y selector manual; los tipos de cambio se fijan desde el panel.
+- Carrito con resumen, total convertido y aviso de envío gratis.
+- Checkout corto (nombre + teléfono de 44 países, Cuba por defecto): registra el pedido en la base y abre WhatsApp con el pedido armado.
+- Reseñas de clientes: se publican al enviarse y el panel puede eliminarlas.
+- Boletín: suscriptores únicos en la base, borradores, envío e historial.
+- **Páginas legales** editables desde el panel: envíos y pagos, términos, privacidad y cookies.
+- Panel de administración con productos (galería por presentación), categorías, presentaciones, pedidos, reseñas, suscriptores, estadísticas y configuración.
+- Sin base de datos disponible, la tienda arranca con el catálogo de demostración de `src/data/products.js`.
 
 ### Páginas legales
 
 | Ruta | Documento |
 |---|---|
-| `/#/doc/envios` | Envíos y pagos (zonas, plazos, los 5 métodos de pago) |
+| `/#/doc/envios` | Envíos y pagos (zonas, plazos, métodos de pago) |
 | `/#/doc/terminos` | Términos y condiciones |
-| `/#/doc/privacidad` | Aviso de privacidad (declara Supabase y GitHub Pages) |
+| `/#/doc/privacidad` | Aviso de privacidad |
 | `/#/doc/cookies` | Aviso de cookies (solo `localStorage`, sin terceros) |
 
-- El contenido por defecto vive en [`src/data/legalContent.js`](src/data/legalContent.js).
-- **Configuración → Documentos legales** permite reescribirlos desde el panel. Lo que haya en la base de datos tiene prioridad; vaciar el campo restaura el texto original.
-- Formato aceptado en el panel: `#` y `##` para títulos, `**negritas**`, listas con `-` y numeradas con `1.`, enlaces `[texto](https://…)`, citas `>` y texto monoespaciado con `` ` ``. El texto se escapa antes de renderizar, así que no se puede inyectar HTML.
-- `public/sitemap.xml` indexa la portada y los 4 documentos; `public/robots.txt` lo referencia.
+El texto por defecto vive en [`src/data/legalContent.js`](src/data/legalContent.js).
+**Configuración → Documentos legales** permite reescribirlo; vaciar un campo
+restaura el texto original. El Markdown se escapa antes de renderizar, así que
+no se puede inyectar HTML.
 
 ## Puesta en marcha
 
-### 1. Crear el proyecto en Supabase
+### Producción (ETECSA)
 
-1. Regístrate en <https://supabase.com> y crea un proyecto nuevo.
-2. Ve a **SQL Editor → New query**, pega el contenido de [`supabase/schema.sql`](supabase/schema.sql) y ejecútalo (**Run**).
-   - Esto crea las tablas (`categories`, `products`, `presentations`, `variants`, `reviews`, `subscribers`, `newsletter_history`, `orders`, `settings`), activa Row Level Security, crea el bucket de imágenes `product-images` e inserta el catálogo de demostración.
-3. Crear el usuario administrador del panel: **Authentication → Users → Add user** (email + contraseña).
+1. Importa [`db/schema.mariadb.sql`](db/schema.mariadb.sql) en MariaDB.
+2. Crea el administrador en `admin_users` (ver [`db/README.md`](db/README.md)).
+3. Copia `config/config.example.php` a `config/config.php` y rellena la base.
+4. Compila con `REACT_APP_DATA_SOURCE=api` y sube `build/`, `api/` y `config/`
+   por FTPES.
+5. Verifica `/api/health.php`, la portada y `/#/admin`.
 
-> **Base ya existente:** si la base de datos es anterior a esta versión, ejecuta en su lugar
-> [`supabase/upgrade-2026-10-24.sql`](supabase/upgrade-2026-10-24.sql).
-> Es idempotente (puede correrse más de una vez), **no destructivo** y **no pisa** los
-> valores que ya hayas guardado desde el panel.
->
-> Solo hay dos ficheros SQL:
->
-> | Fichero | Cuándo |
-> |---|---|
-> | `schema.sql` | Base **nueva**: crea todo e inserta el catálogo |
-> | `upgrade-2026-10-24.sql` | Base **existente**: la lleva al estado actual |
+Detalles, variantes de DocumentRoot y solución de problemas:
+[`docs/DESPLIEGUE_ETECSA.md`](docs/DESPLIEGUE_ETECSA.md).
 
-### 2. Configurar la tienda
+### Desarrollo local con la API
 
-Una vez dentro del panel, en **Configuración**:
-
-| Campo | Qué es |
-|---|---|
-| `Moneda de los precios` | En qué moneda escribes los precios en Productos (por defecto `CUP`) |
-| `CUP por 1 USD` | Tipo de cambio manual hacia el peso cubano. **Ajústalo cuando cambie el mercado** |
-| `EUR por 1 USD` | Tipo de cambio manual hacia el euro |
-| `Envío gratis a partir de` | Monto en la moneda base |
-
-> Los tipos de cambio **no son automáticos**: el negocio los controla. La tienda muestra un aviso al visitante de que el importe final se confirma en la moneda base por WhatsApp.
-
-### 2. Configurar el proyecto local
-
-1. Copia `.env.example` a `.env.local` y completa los valores con los de tu proyecto (en Supabase, **Project Settings → API**):
-   - `REACT_APP_SUPABASE_URL` → URL del proyecto (ej. `https://xxxx.supabase.co`).
-   - `REACT_APP_SUPABASE_ANON_KEY` → anon/public key.
-   - `.env.local` está en `.gitignore`: nunca se suben las claves.
-2. Instala dependencias y arranca:
+El modo API espera que web y API compartan dominio (ruta `/api`). La forma
+probada es servir el **build** con Apache/PHP, igual que en el hosting:
 
 ```bash
-npm install
-npm start
+npm ci
+npm run build
+# sirve build/ como DocumentRoot y api/ como Alias /api
 ```
 
-3. Abre <http://localhost:3000> para ver la tienda y <http://localhost:3000/#/admin> para el panel (inicia sesión con el usuario que creaste).
+Abre `http://localhost:8080` y `http://localhost:8080/#/admin`.
 
-### 3. Activar los correos (boletín y bienvenida)
+### Variables de entorno
 
-Los correos salen de una Edge Function de Supabase que llama a [Brevo](https://www.brevo.com) (plan gratuito, ~300 correos/día).
-La guía completa está en [`supabase/NEWSLETTER_SETUP.md`](supabase/NEWSLETTER_SETUP.md)
-y solo necesita el dashboard, sin instalar la CLI:
+Copia [`.env.example`](.env.example) a `.env.local`:
 
-1. Crear cuenta en Brevo y **verificar el remitente** (SMTP & API → Senders).
-2. Guardar `BREVO_API_KEY` en **Edge Functions → Secrets**.
-3. Ejecutar `supabase/upgrade-2026-10-29.sql` (fija el remitente) y desplegar las funciones `send-email` y `unsubscribe` (**Edge Functions → Deploy a new function**; `unsubscribe` con *Verify JWT* **desactivado**, para que funcione el enlace «Darse de baja»).
-4. Rellenar *Email remitente del boletín* en el panel → **Configuración**.
+```dotenv
+REACT_APP_DATA_SOURCE=api
+REACT_APP_API_URL=/api
 
-> El remitente debe ser una dirección **verificada en Brevo** (p. ej.
-> `solaria024@gmail.com`). Brevo verifica una dirección de correo con un
-> código de confirmación, sin necesidad de dominio propio ni registros DNS.
+# Solo para el modo de respaldo:
+REACT_APP_SUPABASE_URL=https://xxxx.supabase.co
+REACT_APP_SUPABASE_ANON_KEY=tu-clave-anon
+```
 
-### 3.1 Activar pagos con Enzona
+- `REACT_APP_DATA_SOURCE=api` → API PHP + MariaDB.
+- `REACT_APP_DATA_SOURCE=supabase` (o sin definir) → Supabase.
+- `.env.local` está en `.gitignore`; no se sube al repositorio.
 
-La guía completa está en [`supabase/ENZONA_SETUP.md`](supabase/ENZONA_SETUP.md).
-Resumen:
+### Modo Supabase (respaldo)
 
-1. Guardar en **Edge Functions → Secrets**: `ENZONA_CONSUMER_KEY`,
-   `ENZONA_CONSUMER_SECRET`, `ENZONA_MERCHANT_UUID` y `ENZONA_ENV`
-   (`sandbox` o `production`).
-2. Desplegar las funciones `create-enzona-payment` y `enzona-confirm`.
-3. Probar con una compra pequeña en sandbox y, al validar, cambiar
-   `ENZONA_ENV` a `production`.
+El código de cada pantalla conserva la rama Supabase. Para usarlo:
 
-> Enzona no usa webhooks: el pedido se marca como **pagado** cuando el cliente
-> vuelve a la tienda y `enzona-confirm` cierra la transacción.
+1. Ejecuta [`supabase/schema.sql`](supabase/schema.sql) en un proyecto nuevo
+   (o `supabase/upgrade-2026-10-24.sql` en una base anterior).
+2. Define `REACT_APP_SUPABASE_URL` y `REACT_APP_SUPABASE_ANON_KEY`.
+3. Crea el usuario del panel en **Authentication → Users**.
+4. El correo del boletín sigue usando las Edge Functions descritas en
+   [`supabase/NEWSLETTER_SETUP.md`](supabase/NEWSLETTER_SETUP.md).
 
-### 4. Publicar en GitHub Pages (deploy automático)
+## API
 
-1. Sube los cambios a la rama `main` del repositorio (`git push`).
-2. En el repositorio de GitHub: **Settings → Secrets and variables → Actions**, agrega los secrets:
-   - `REACT_APP_SUPABASE_URL`
-   - `REACT_APP_SUPABASE_ANON_KEY`
-3. El workflow [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml) compila la app con esos valores y la publica automáticamente en GitHub Pages. El sitio queda en `https://deshidratados.github.io/` y el panel en `.../#/admin`.
+| Método | Ruta | Uso |
+|---|---|---|
+| GET | `/api/health.php` | Estado de PHP y de la base |
+| GET | `/api/catalog.php` | Categorías, presentaciones, productos, variantes y ajustes |
+| POST | `/api/orders.php` | Crear pedido (total recalculado en servidor) |
+| POST | `/api/subscribe.php` | Alta en el boletín |
+| GET/POST | `/api/reviews.php` | Reseñas públicas |
+| GET | `/api/settings.php?key=…` | Ajustes públicos y textos legales |
+| POST | `/api/payments/enzona-create.php` | Crear pago Enzona y obtener enlace |
+| GET/POST | `/api/payments/enzona-confirm.php` | Confirmar pago al volver de Enzona |
+| POST | `/api/admin/login.php` | Login (sesión + CSRF) |
+| GET | `/api/admin/session.php` | Sesión y token CSRF |
+| POST | `/api/admin/logout.php` | Cerrar sesión |
+| CRUD | `/api/admin/{products,variants,categories,presentations,orders,reviews,subscribers,settings}.php` | Panel |
+| GET | `/api/admin/stats.php` | Pedidos, reseñas, suscriptores y catálogo |
+| GET | `/api/admin/dashboard.php` | Resumen del panel |
+| POST | `/api/admin/uploads.php` | Subida de imágenes |
+| CRUD | `/api/admin/newsletter.php` | Historial y envío de boletines |
+
+Los endpoints de administración exigen sesión; las escrituras exigen además la
+cabecera `X-CSRF-Token`. Todos devuelven JSON y las fechas en ISO 8601 UTC.
+
+## Pagos con Enzona
+
+El flujo vive entero en PHP; el navegador nunca ve las credenciales.
+
+1. El checkout crea el pedido con `payment_method=enzona`.
+2. `POST /api/payments/enzona-create.php` pide el token, crea el pago en
+   Enzona, guarda `payment_ref`/`payment_url` y devuelve el enlace.
+3. Enzona redirige a `/#/pago/exito?transaction_uuid=…`.
+4. `enzona-confirm.php` cierra la transacción; solo si Enzona la confirma se
+   marca el pedido como `pagado` y se guarda `paid_at` y `payment_detail`.
+
+Configúralo en `config/config.php`:
+
+```php
+'payments' => [
+    'enzona' => [
+        'enabled'         => true,
+        'mock'            => false,       // true solo en local (env != production)
+        'env'             => 'sandbox',   // sandbox | production
+        'consumer_key'    => '…',
+        'consumer_secret' => '…',
+        'merchant_uuid'   => '…',
+        'terminal_id'     => '',
+        'api_base'        => '',
+    ],
+],
+```
+
+`mock=true` simula el pago sin llamar a Enzona para probar el flujo completo en
+la VM local. Se ignora automáticamente cuando `env` es `production`.
 
 ## Scripts
 
-- `npm start` — ejecuta la app en modo desarrollo.
-- `npm run build` — genera el build de producción en `build/`.
-- `npm test` — ejecuta las pruebas.
+- `npm start` — app en modo desarrollo (sin proxy; para API usa el build con Apache).
+- `npm run build` — build de producción en `build/`.
+- `npm test` — pruebas.
 
 ## Estructura relevante
 
-- `supabase/schema.sql` — migración completa de la base de datos (tablas, RLS, storage, seed).
-- `src/data/supabase.js` — cliente de Supabase, detector de configuración y utilidades de imagen.
-- `src/data/currency.js` — multi-moneda: detección por idioma, conversión y formato de precios.
-- `src/data/shop.js` — estado global de la tienda (`ShopProvider`/`useShop`) y registro de pedidos (`submitOrder`).
-- `src/admin/` — panel de administración (login, productos, categorías, reseñas, pedidos, suscriptores, configuración).
-- `.github/workflows/deploy.yml` — despliegue automático a GitHub Pages inyectando los secrets de Supabase.
+- `api/` — API PHP (pública y de administración).
+- `db/schema.mariadb.sql` — esquema completo, semilla e índices (idempotente).
+- `config/config.example.php` — plantilla de configuración de producción.
+- `src/data/api.js` — cliente de la API PHP.
+- `src/data/supabase.js` — interruptor `DATA_SOURCE`, cliente Supabase de respaldo y utilidades de imagen.
+- `src/data/shop.js` — catálogo global y `submitOrder` (API o Supabase).
+- `src/data/currency.js` — multi-moneda.
+- `src/admin/` — panel de administración.
+- `docs/DESPLIEGUE_ETECSA.md` — despliegue en hosting compartido.

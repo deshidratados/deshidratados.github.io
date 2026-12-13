@@ -3,7 +3,8 @@ import { Link } from 'react-router-dom';
 import Reveal from './Reveal';
 import { useShop } from '../data/shop';
 import { LEGAL, LEGAL_ORDER } from '../data/legalContent';
-import { supabase, configured } from '../data/supabase';
+import { DATA_SOURCE, supabase, configured } from '../data/supabase';
+import { subscribe, getReviewsPublic, createReview } from '../data/api';
 import { sendWelcomeEmail } from '../services/newsletter';
 
 const STEPS = [
@@ -56,6 +57,12 @@ export function Testimonials() {
   const [err, setErr] = useState('');
 
   useEffect(() => {
+    if (DATA_SOURCE === 'api') {
+      getReviewsPublic()
+        .then(data => { if (data && data.length) setReviews(data); })
+        .catch(() => {});
+      return;
+    }
     if (!configured || !supabase) return;
     // Ya no se filtra por 'approved' — todas las reseñas se muestran automáticamente.
     // El admin solo puede eliminarlas.
@@ -67,8 +74,27 @@ export function Testimonials() {
 
   const onSubmit = async (e) => {
     e.preventDefault();
-    if (!configured || !supabase) { setSent(true); return; }
     setErr('');
+
+    if (DATA_SOURCE === 'api') {
+      setSending(true);
+      try {
+        await createReview({
+          author: form.author.trim(),
+          comment: form.comment.trim(),
+          rating: Number(form.rating),
+          product_id: form.product_id || null
+        });
+        setSent(true);
+        setOpen(false);
+      } catch (er) {
+        setErr(`No se pudo enviar. (${er.message || 'Error desconocido'})`);
+      }
+      setSending(false);
+      return;
+    }
+
+    if (!configured || !supabase) { setSent(true); return; }
     setSending(true);
     const { error } = await supabase.from('reviews').insert({
       author: form.author.trim(),
@@ -212,6 +238,21 @@ export function Newsletter() {
   const onSubmit = async (e) => {
     e.preventDefault();
     setErr('');
+
+    // API propia: alta directa en MariaDB. El correo de bienvenida se
+    // enviará desde el servidor en una fase posterior.
+    if (DATA_SOURCE === 'api') {
+      setBusy(true);
+      try {
+        await subscribe(email.trim().toLowerCase(), 'footer');
+        setDone(true);
+      } catch (er) {
+        setErr('No se pudo registrar. Intenta de nuevo en unos segundos.');
+      }
+      setBusy(false);
+      return;
+    }
+
     // Sin Supabase (modo demo) solo confirmamos en pantalla, como antes.
     if (!configured || !supabase) { setDone(true); return; }
     setBusy(true);

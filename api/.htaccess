@@ -1,0 +1,11 @@
+Options -Indexes
+php_flag display_errors off
+
+<FilesMatch "^\.">
+    Require all denied
+</FilesMatch>
+
+# Los archivos internos no se sirven directamente por HTTP.
+<FilesMatch "^(bootstrap|guard)\.php$">
+    Require all denied
+</FilesMatch>

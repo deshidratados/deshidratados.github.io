@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { supabase, publicImageUrl } from '../data/supabase';
+import { DATA_SOURCE, supabase, publicImageUrl } from '../data/supabase';
+import { getProducts, updateProduct, deleteProduct } from '../data/api';
 import { money, fmtDate } from './helpers';
 
 export default function Products() {
@@ -11,11 +12,25 @@ export default function Products() {
 
   const load = async () => {
     setErr('');
-    const [{ data: prods, error: pe }, { data: vars }] = await Promise.all([
-      supabase.from('products').select('*, categories(label)').order('sort_order'),
-      supabase.from('variants').select('*').order('weight')
-    ]);
-    if (pe) return setErr(pe.message);
+    let prods;
+    let vars;
+    try {
+      if (DATA_SOURCE === 'api') {
+        const data = await getProducts();
+        prods = data.products;
+        vars = data.variants;
+      } else {
+        const [pRes, vRes] = await Promise.all([
+          supabase.from('products').select('*, categories(label)').order('sort_order'),
+          supabase.from('variants').select('*').order('weight')
+        ]);
+        if (pRes.error) return setErr(pRes.error.message);
+        prods = pRes.data;
+        vars = vRes.data;
+      }
+    } catch (e) {
+      return setErr(e.message);
+    }
     const byProduct = {};
     (vars || []).forEach(v => {
       (byProduct[v.product_id] = byProduct[v.product_id] || []).push(v);
@@ -36,18 +51,34 @@ export default function Products() {
   useEffect(() => { load(); }, []);
 
   const toggleActive = async (p) => {
-    const { error } = await supabase.from('products').update({ active: !p.active }).eq('id', p.id);
-    if (error) { setErr(error.message); return; }
-    load();
+    try {
+      if (DATA_SOURCE === 'api') {
+        await updateProduct(p.id, { active: !p.active });
+      } else {
+        const { error } = await supabase.from('products').update({ active: !p.active }).eq('id', p.id);
+        if (error) throw error;
+      }
+      load();
+    } catch (e) {
+      setErr(e.message);
+    }
   };
 
   const remove = async (p) => {
     if (!window.confirm(`¿Eliminar "${p.name}" y sus precios?`)) return;
     setBusy(true);
-    const { error } = await supabase.from('products').delete().eq('id', p.id);
+    try {
+      if (DATA_SOURCE === 'api') {
+        await deleteProduct(p.id);
+      } else {
+        const { error } = await supabase.from('products').delete().eq('id', p.id);
+        if (error) throw error;
+      }
+      load();
+    } catch (e) {
+      setErr(e.message);
+    }
     setBusy(false);
-    if (error) { setErr(error.message); return; }
-    load();
   };
 
   // Filtra por búsqueda (nombre, categoría o etiqueta).

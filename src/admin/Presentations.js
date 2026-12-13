@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { supabase } from '../data/supabase';
+import { DATA_SOURCE, supabase } from '../data/supabase';
+import { getPresentations, getProducts, createPresentation, updatePresentation, deletePresentation } from '../data/api';
 
 const empty = () => ({ slug: '', name: '', sort_order: 99 });
 
@@ -12,11 +13,25 @@ export default function Presentations() {
 
   const load = async () => {
     setErr('');
-    const [{ data: pres, error }, { data: vars }] = await Promise.all([
-      supabase.from('presentations').select('*').order('sort_order'),
-      supabase.from('variants').select('presentation_id')
-    ]);
-    if (error) return setErr(error.message);
+    let pres;
+    let vars;
+    try {
+      if (DATA_SOURCE === 'api') {
+        const [presData, productsData] = await Promise.all([getPresentations(), getProducts()]);
+        pres = presData;
+        vars = productsData.variants;
+      } else {
+        const [pRes, vRes] = await Promise.all([
+          supabase.from('presentations').select('*').order('sort_order'),
+          supabase.from('variants').select('presentation_id')
+        ]);
+        if (pRes.error) return setErr(pRes.error.message);
+        pres = pRes.data;
+        vars = vRes.data;
+      }
+    } catch (e) {
+      return setErr(e.message);
+    }
     const agg = {};
     (vars || []).forEach(v => {
       if (v.presentation_id) agg[v.presentation_id] = (agg[v.presentation_id] || 0) + 1;
@@ -31,21 +46,39 @@ export default function Presentations() {
     e.preventDefault();
     setErr('');
     if (!(form.slug || '').trim() || !(form.name || '').trim()) { setErr('Faltan nombre y etiqueta.'); return; }
-    const { error } = await supabase.from('presentations').insert([{
+    const payload = {
       slug: form.slug.trim().toLowerCase(),
       name: form.name.trim(),
       sort_order: Number(form.sort_order) || 99
-    }]);
-    if (error) { setErr(error.message); return; }
+    };
+    try {
+      if (DATA_SOURCE === 'api') {
+        await createPresentation(payload);
+      } else {
+        const { error } = await supabase.from('presentations').insert([payload]);
+        if (error) throw error;
+      }
+    } catch (e) {
+      setErr(e.message);
+      return;
+    }
     setForm(empty());
     load();
   };
 
   const rename = async (row) => {
-    const { error } = await supabase.from('presentations')
-      .update({ name: row.name, sort_order: Number(row.sort_order) || 99 })
-      .eq('id', row.id);
-    if (error) { setErr(error.message); return; }
+    const payload = { name: row.name, sort_order: Number(row.sort_order) || 99 };
+    try {
+      if (DATA_SOURCE === 'api') {
+        await updatePresentation(row.id, payload);
+      } else {
+        const { error } = await supabase.from('presentations').update(payload).eq('id', row.id);
+        if (error) throw error;
+      }
+    } catch (e) {
+      setErr(e.message);
+      return;
+    }
     load();
   };
 
@@ -53,9 +86,19 @@ export default function Presentations() {
     if (counts[row.id] > 0) { setErr(`La presentación "${row.name}" está en uso por ${counts[row.id]} variante(s). Quiéralas o edítalas antes de eliminar.`); return; }
     if (!window.confirm(`¿Eliminar la presentación "${row.name}"?`)) return;
     setBusy(true);
-    const { error } = await supabase.from('presentations').delete().eq('id', row.id);
+    try {
+      if (DATA_SOURCE === 'api') {
+        await deletePresentation(row.id);
+      } else {
+        const { error } = await supabase.from('presentations').delete().eq('id', row.id);
+        if (error) throw error;
+      }
+    } catch (e) {
+      setErr(e.message);
+      setBusy(false);
+      return;
+    }
     setBusy(false);
-    if (error) { setErr(error.message); return; }
     load();
   };
 

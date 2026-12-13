@@ -1,0 +1,2 @@
+# Protege la configuración: nunca debe servirse por HTTP.
+Require all denied

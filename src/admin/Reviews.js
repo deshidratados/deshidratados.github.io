@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
-import { supabase } from '../data/supabase';
+import { DATA_SOURCE, supabase } from '../data/supabase';
+import { getReviews, deleteReview } from '../data/api';
 import { fmtDate } from './helpers';
 
 const STATUS_LABEL = { pending: 'Pendiente', approved: 'Aprobada', rejected: 'Rechazada' };
@@ -18,12 +19,20 @@ export default function Reviews() {
 
   const load = async () => {
     setErr('');
-    const { data, error } = await supabase.from('reviews')
-      .select('*, products(name)')
-      .order('created_at', { ascending: false })
-      .limit(200);
-    if (error) { setErr(error.message); return; }
-    setReviews(data || []);
+    try {
+      if (DATA_SOURCE === 'api') {
+        setReviews(await getReviews());
+        return;
+      }
+      const { data, error } = await supabase.from('reviews')
+        .select('*, products(name)')
+        .order('created_at', { ascending: false })
+        .limit(200);
+      if (error) { setErr(error.message); return; }
+      setReviews(data || []);
+    } catch (e) {
+      setErr(e.message);
+    }
   };
 
   useEffect(() => { load(); }, []);
@@ -31,10 +40,18 @@ export default function Reviews() {
   const remove = async (r) => {
     if (!window.confirm('¿Eliminar esta reseña?')) return;
     setBusy(true);
-    const { error } = await supabase.from('reviews').delete().eq('id', r.id);
+    try {
+      if (DATA_SOURCE === 'api') {
+        await deleteReview(r.id);
+      } else {
+        const { error } = await supabase.from('reviews').delete().eq('id', r.id);
+        if (error) throw error;
+      }
+      load();
+    } catch (e) {
+      setErr(e.message);
+    }
     setBusy(false);
-    if (error) { setErr(error.message); return; }
-    load();
   };
 
   // Filtra por búsqueda (autor, comentario o producto).

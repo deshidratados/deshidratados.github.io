@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
-import { supabase } from '../data/supabase';
+import { DATA_SOURCE, supabase } from '../data/supabase';
+import { getStats } from '../data/api';
 import { useShop } from '../data/shop';
 import { ORDER_STATUS, STATUS_CLASS, dayKey, fmtDate } from './helpers';
 
@@ -367,6 +368,22 @@ export default function Stats() {
     setErr('');
 
     const run = async () => {
+      // API propia: el servidor devuelve de una vez pedidos del rango,
+      // reseñas, suscriptores y conteos del catálogo.
+      if (DATA_SOURCE === 'api') {
+        const res = await getStats(range.prevStartISO, range.endISO);
+        if (!alive) return;
+        setData({
+          orders: res.orders || [],
+          reviews: res.reviews || [],
+          subscribers: res.subscribers || [],
+          catalog: res.catalog || null,
+          key: range.key
+        });
+        setLoadedAt(new Date());
+        return;
+      }
+
       const [ordersRes, reviewsRes, subscribersRes, catalogRes] = await Promise.allSettled([
         fetchAllRows(
           'orders',

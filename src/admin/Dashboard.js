@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { supabase } from '../data/supabase';
+import { DATA_SOURCE, supabase } from '../data/supabase';
+import { getDashboard } from '../data/api';
 import { fmtDate, money, STATUS_CLASS } from './helpers';
 
 export default function Dashboard() {
@@ -10,21 +11,32 @@ export default function Dashboard() {
 
   useEffect(() => {
     let alive = true;
-    Promise.all([
-      supabase.from('products').select('active'),
-      supabase.from('orders').select('*').order('created_at', { ascending: false }).limit(3)
-    ]).then(([pRes, oRes]) => {
+
+    const apply = (productsTotal, productsActive, recentOrders) => {
       if (!alive) return;
-      const products = pRes.data || [];
-      const recentOrders = oRes.data || [];
       const allTotal = recentOrders.reduce((s, o) => s + Number(o.total), 0);
       setStats({
-        products: products.length,
-        active: products.filter(p => p.active).length,
+        products: productsTotal,
+        active: productsActive,
         orders: recentOrders.length,
         revenue: allTotal
       });
       setRecent(recentOrders);
+    };
+
+    if (DATA_SOURCE === 'api') {
+      getDashboard()
+        .then(data => apply(data.products_total, data.products_active, data.recent_orders || []))
+        .catch(() => { if (alive) setErr('No se pudieron cargar los datos.'); });
+      return () => { alive = false; };
+    }
+
+    Promise.all([
+      supabase.from('products').select('active'),
+      supabase.from('orders').select('*').order('created_at', { ascending: false }).limit(3)
+    ]).then(([pRes, oRes]) => {
+      const products = pRes.data || [];
+      apply(products.length, products.filter(p => p.active).length, oRes.data || []);
     }).catch(() => {
       if (alive) setErr('No se pudieron cargar los datos.');
     });

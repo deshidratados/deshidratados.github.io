@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { supabase } from '../data/supabase';
+import { DATA_SOURCE, supabase } from '../data/supabase';
+import { getCategories, getProducts, createCategory, updateCategory, deleteCategory } from '../data/api';
 
 const empty = () => ({ slug: '', label: '', sort_order: 99 });
 
@@ -12,13 +13,27 @@ export default function Categories() {
 
   const load = async () => {
     setErr('');
-    const [{ data: cats, error }, { data: prods }] = await Promise.all([
-      supabase.from('categories').select('*').order('sort_order'),
-      supabase.from('products').select('category_id')
-    ]);
-    if (error) return setErr(error.message);
+    let cats;
+    let prods;
+    try {
+      if (DATA_SOURCE === 'api') {
+        const [catsData, productsData] = await Promise.all([getCategories(), getProducts()]);
+        cats = catsData;
+        prods = productsData.products;
+      } else {
+        const [cRes, pRes] = await Promise.all([
+          supabase.from('categories').select('*').order('sort_order'),
+          supabase.from('products').select('category_id')
+        ]);
+        if (cRes.error) return setErr(cRes.error.message);
+        cats = cRes.data;
+        prods = pRes.data;
+      }
+    } catch (e) {
+      return setErr(e.message);
+    }
     const agg = {};
-    (prods || []).forEach(p => { agg[p.category_id] = (agg[p.category_id] || 0) + 1; });
+    (prods || []).forEach(p => { if (p.category_id) agg[p.category_id] = (agg[p.category_id] || 0) + 1; });
     setCounts(agg);
     setRows(cats || []);
   };
@@ -29,21 +44,39 @@ export default function Categories() {
     e.preventDefault();
     setErr('');
     if (!form.slug.trim() || !form.label.trim()) { setErr('Faltan etiqueta y nombre.'); return; }
-    const { error } = await supabase.from('categories').insert([{
+    const payload = {
       slug: form.slug.trim().toLowerCase(),
       label: form.label.trim(),
       sort_order: Number(form.sort_order) || 99
-    }]);
-    if (error) { setErr(error.message); return; }
+    };
+    try {
+      if (DATA_SOURCE === 'api') {
+        await createCategory(payload);
+      } else {
+        const { error } = await supabase.from('categories').insert([payload]);
+        if (error) throw error;
+      }
+    } catch (e) {
+      setErr(e.message);
+      return;
+    }
     setForm(empty());
     load();
   };
 
   const rename = async (row) => {
-    const { error } = await supabase.from('categories')
-      .update({ label: row.label, sort_order: Number(row.sort_order) || 99 })
-      .eq('id', row.id);
-    if (error) { setErr(error.message); return; }
+    const payload = { label: row.label, sort_order: Number(row.sort_order) || 99 };
+    try {
+      if (DATA_SOURCE === 'api') {
+        await updateCategory(row.id, payload);
+      } else {
+        const { error } = await supabase.from('categories').update(payload).eq('id', row.id);
+        if (error) throw error;
+      }
+    } catch (e) {
+      setErr(e.message);
+      return;
+    }
     load();
   };
 
@@ -51,9 +84,19 @@ export default function Categories() {
     if (counts[row.id] > 0) { setErr(`La categoría "${row.label}" tiene ${counts[row.id]} producto(s). Muévelos antes de eliminar.`); return; }
     if (!window.confirm(`¿Eliminar la categoría "${row.label}"?`)) return;
     setBusy(true);
-    const { error } = await supabase.from('categories').delete().eq('id', row.id);
+    try {
+      if (DATA_SOURCE === 'api') {
+        await deleteCategory(row.id);
+      } else {
+        const { error } = await supabase.from('categories').delete().eq('id', row.id);
+        if (error) throw error;
+      }
+    } catch (e) {
+      setErr(e.message);
+      setBusy(false);
+      return;
+    }
     setBusy(false);
-    if (error) { setErr(error.message); return; }
     load();
   };
 

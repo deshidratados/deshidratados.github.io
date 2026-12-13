@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { useShop, submitOrder } from '../data/shop';
 import { useCurrency } from '../data/currency';
+import { DATA_SOURCE } from '../data/supabase';
+import { createEnzonaPayment } from '../data/api';
 
 // Países con su código ISO, prefijo telefónico y bandera.
 // Cuba va primero: es el mercado principal y el punto de entrega siempre.
@@ -185,27 +187,33 @@ export default function CheckoutForm({ items, total, onPlaced, onClose }) {
         const returnUrl = `${origin}${basePath}/#/pago/exito`;
         const cancelUrl = `${origin}${basePath}/#/pago/cancelado`;
 
-        const resp = await fetch(`${process.env.REACT_APP_SUPABASE_URL}/functions/v1/create-enzona-payment`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'apikey': process.env.REACT_APP_SUPABASE_ANON_KEY,
-            'Authorization': `Bearer ${process.env.REACT_APP_SUPABASE_ANON_KEY}`
-          },
-          body: JSON.stringify({
-            orderId,
-            returnUrl,
-            cancelUrl
-          })
-        });
+        const resp = DATA_SOURCE === 'api'
+          ? await createEnzonaPayment(orderId, returnUrl, cancelUrl)
+          : await (async () => {
+              const r = await fetch(`${process.env.REACT_APP_SUPABASE_URL}/functions/v1/create-enzona-payment`, {
+                method: 'POST',
+                headers: {
+                  'Content-Type': 'application/json',
+                  'apikey': process.env.REACT_APP_SUPABASE_ANON_KEY,
+                  'Authorization': `Bearer ${process.env.REACT_APP_SUPABASE_ANON_KEY}`
+                },
+                body: JSON.stringify({
+                  orderId,
+                  returnUrl,
+                  cancelUrl
+                })
+              });
+              const data = await r.json();
+              if (!r.ok) throw new Error(data.error || 'No se pudo generar el enlace de pago');
+              return data;
+            })();
 
-        const data = await resp.json();
-        if (!resp.ok || !data.paymentUrl) {
-          throw new Error(data.error || 'No se pudo generar el enlace de pago');
+        if (!resp.paymentUrl) {
+          throw new Error(resp.error || 'No se pudo generar el enlace de pago');
         }
 
         onPlaced();
-        window.location.href = data.paymentUrl;
+        window.location.href = resp.paymentUrl;
         return;
       } catch (err) {
         setState('error');

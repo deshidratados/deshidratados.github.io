@@ -1,6 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { supabase } from '../data/supabase';
+import { DATA_SOURCE, supabase } from '../data/supabase';
+import {
+  getSettings, saveSettings, getSubscriberCount,
+  getNewsletterHistory, deleteNewsletterHistoryItem, clearNewsletterHistory, sendNewsletterApi
+} from '../data/api';
 import { SHOP } from '../data/config';
 import { LEGAL } from '../data/legalContent';
 import { sendNewsletter, DEFAULT_SUBJECT, DEFAULT_BODY, buildNewsletterHtml } from '../services/newsletter';
@@ -187,35 +191,54 @@ export default function Settings() {
     buildNewsletterHtml(renderMarkdown(NEWSLETTER_DEFAULTS.newsletter_html || '')));
 
   useEffect(() => {
+    const apply = (data) => {
+      const map = {};
+      (data || []).forEach(r => { map[r.key] = r.value; });
+      setValues(v => ({ ...v, ...map }));
+      // En documentos: solo pisa el texto por defecto si guardaron algo no vacío.
+      setLegal(l => {
+        const next = { ...l };
+        LEGAL_FIELDS.forEach(f => {
+          const stored = map[f.key];
+          if (stored !== undefined && String(stored).trim() !== '') next[f.key] = stored;
+        });
+        return next;
+      });
+      // En boletín: cargamos lo guardado (si no está vacío) y lo tomamos
+      // como referencia para las comparaciones de validación. Lo que esté
+      // en HTML (versiones antiguas) se convierte a texto llano.
+      const loaded = { ...NEWSLETTER_DEFAULTS };
+      NEWSLETTER_FIELDS.forEach(f => {
+        const stored = map[f.key];
+        if (stored !== undefined && String(stored).trim() !== '') {
+          loaded[f.key] = f.key === 'newsletter_html' ? (htmlToBody(stored) || stored) : stored;
+        }
+      });
+      setNewsletter(loaded);
+      setSavedHtml(loaded.newsletter_html || '');
+    };
+
+    if (DATA_SOURCE === 'api') {
+      getSettings().then(apply).catch(e => setErr(e.message));
+      return;
+    }
+
     supabase.from('settings').select('key, value')
       .then(({ data, error }) => {
         if (error) { setErr(error.message); return; }
-        const map = {};
-        (data || []).forEach(r => { map[r.key] = r.value; });
-        setValues(v => ({ ...v, ...map }));
-        // En documentos: solo pisa el texto por defecto si guardaron algo no vacío.
-        setLegal(l => {
-          const next = { ...l };
-          LEGAL_FIELDS.forEach(f => {
-            const stored = map[f.key];
-            if (stored !== undefined && String(stored).trim() !== '') next[f.key] = stored;
-          });
-          return next;
-        });
-        // En boletín: cargamos lo guardado (si no está vacío) y lo tomamos
-        // como referencia para las comparaciones de validación. Lo que esté
-        // en HTML (versiones antiguas) se convierte a texto llano.
-        const loaded = { ...NEWSLETTER_DEFAULTS };
-        NEWSLETTER_FIELDS.forEach(f => {
-          const stored = map[f.key];
-          if (stored !== undefined && String(stored).trim() !== '') {
-            loaded[f.key] = f.key === 'newsletter_html' ? (htmlToBody(stored) || stored) : stored;
-          }
-        });
-        setNewsletter(loaded);
-        setSavedHtml(loaded.newsletter_html || '');
+        apply(data);
       });
   }, []);
+
+  // Guarda filas de ajustes en el backend actual.
+  const persistSettings = async (rows) => {
+    if (DATA_SOURCE === 'api') {
+      await saveSettings(rows);
+      return;
+    }
+    const { error } = await supabase.from('settings').upsert(rows, { onConflict: 'key' });
+    if (error) throw new Error(error.message);
+  };
 
   const submit = async (e) => {
     e.preventDefault();
@@ -223,10 +246,13 @@ export default function Settings() {
     setOk('');
     setBusy(true);
     const rows = FIELDS.map(f => ({ key: f.key, value: String(values[f.key] ?? '').trim() }));
-    const { error } = await supabase.from('settings').upsert(rows, { onConflict: 'key' });
+    try {
+      await persistSettings(rows);
+      setOk('Configuración guardada ☀');
+    } catch (er) {
+      setErr(er.message);
+    }
     setBusy(false);
-    if (error) { setErr(error.message); return; }
-    setOk('Configuración guardada ☀');
   };
 
   const submitLegal = async (e) => {
@@ -235,10 +261,13 @@ export default function Settings() {
     setLegalOk('');
     setLegalBusy(true);
     const rows = LEGAL_FIELDS.map(f => ({ key: f.key, value: String(legal[f.key] ?? '') }));
-    const { error } = await supabase.from('settings').upsert(rows, { onConflict: 'key' });
+    try {
+      await persistSettings(rows);
+      setLegalOk('Documentos legales guardados ☀  Ya se muestran en la tienda.');
+    } catch (er) {
+      setLegalErr(er.message);
+    }
     setLegalBusy(false);
-    if (error) { setLegalErr(error.message); return; }
-    setLegalOk('Documentos legales guardados ☀  Ya se muestran en la tienda.');
   };
 
   // ------------------------------------------------------------
@@ -246,6 +275,10 @@ export default function Settings() {
   // avisar en el propio botón de cuánta gente va a recibir el boletín.
   // ------------------------------------------------------------
   useEffect(() => {
+    if (DATA_SOURCE === 'api') {
+      getSubscriberCount().then(setSubscriberCount).catch(() => {});
+      return;
+    }
     supabase
       .from('subscribers')
       .select('email', { count: 'exact', head: true })
@@ -258,6 +291,14 @@ export default function Settings() {
   // de romper el panel.
   // ------------------------------------------------------------
   const loadHistory = useCallback(async () => {
+    if (DATA_SOURCE === 'api') {
+      try {
+        setHistory(await getNewsletterHistory());
+      } catch (e) {
+        console.warn('[newsletter] No se pudo leer el historial:', e.message);
+      }
+      return;
+    }
     const { data, error } = await supabase
       .from('newsletter_history')
       .select('id, subject, html, sent_at, recipients_count')
@@ -295,8 +336,7 @@ export default function Settings() {
         key: f.key,
         value: String(newsletter[f.key] ?? '')
       }));
-      const { error } = await supabase.from('settings').upsert(rows, { onConflict: 'key' });
-      if (error) throw new Error(`No se pudo guardar: ${error.message}`);
+      await persistSettings(rows);
       setSavedHtml(newsletter.newsletter_html || '');
       setNewsletterOk('Borrador guardado. No se ha enviado nada ☀');
     } catch (e) {
@@ -340,10 +380,29 @@ export default function Settings() {
         key: f.key,
         value: String(newsletter[f.key] ?? '')
       }));
-      const { error: saveErr } = await supabase
-        .from('settings').upsert(rows, { onConflict: 'key' });
-      if (saveErr) throw new Error(`No se pudo guardar el contenido: ${saveErr.message}`);
+      await persistSettings(rows);
       setSavedHtml(newsletter.newsletter_html || '');
+
+      const html = buildNewsletterHtml(renderMarkdown(newsletter.newsletter_html || ''));
+
+      // API propia: el envío y el historial viven en el servidor.
+      if (DATA_SOURCE === 'api') {
+        const result = await sendNewsletterApi(newsletter.newsletter_subject, html);
+        if (result.failed > 0) {
+          const muestras = (result.errors || []).slice(0, 3).map(e => e.email).join(', ');
+          throw new Error(
+            `Enviados ${result.sent} de ${result.total}. ` +
+            `${result.failed} fallaron: ${muestras}${(result.errors || []).length > 3 ? '…' : ''}`
+          );
+        }
+        setNewsletterOk(
+          `Boletín enviado a ${result.sent} suscriptor${result.sent === 1 ? '' : 'es'} ☀`
+        );
+        setSubscriberCount(result.sent);
+        await loadHistory();
+        setNewsletterBusy(false);
+        return;
+      }
 
       // 2) Cargar la lista real de suscriptores en ese momento.
       const { data: subs, error: subErr } = await supabase
@@ -363,7 +422,7 @@ export default function Settings() {
       // enlace de baja que la Edge Function personaliza en cada correo.
       const result = await sendNewsletter(emails, {
         subject: newsletter.newsletter_subject,
-        html: buildNewsletterHtml(renderMarkdown(newsletter.newsletter_html || ''))
+        html
       });
 
       if (result.failed > 0) {
@@ -423,12 +482,20 @@ export default function Settings() {
     if (!window.confirm(`¿Eliminar del historial el envío "${item.subject}"?`)) return;
     setHistoryErr('');
     setHistoryBusy(true);
-    const { error } = await supabase.from('newsletter_history').delete().eq('id', item.id);
+    try {
+      if (DATA_SOURCE === 'api') {
+        await deleteNewsletterHistoryItem(item.id);
+      } else {
+        const { error } = await supabase.from('newsletter_history').delete().eq('id', item.id);
+        if (error) throw error;
+      }
+      // Releemos en vez de filtrar en local: si el borrado no afecta a ninguna
+      // fila (p. ej. RLS), la tabla no debe quedar falsamente vacía.
+      await loadHistory();
+    } catch (e) {
+      setHistoryErr(`No se pudo borrar: ${e.message}`);
+    }
     setHistoryBusy(false);
-    if (error) { setHistoryErr(`No se pudo borrar: ${error.message}`); return; }
-    // Releemos en vez de filtrar en local: si el borrado no afecta a ninguna
-    // fila (p. ej. RLS), la tabla no debe quedar falsamente vacía.
-    loadHistory();
   };
 
   /** Vacia el historial entero (borra todas las filas, no solo las 20 visibles). */
@@ -438,12 +505,20 @@ export default function Settings() {
     if (!window.confirm('¿Borrar todo el historial de envíos? No se puede deshacer.')) return;
     setHistoryErr('');
     setHistoryBusy(true);
-    // PostgREST exige siempre una condición en DELETE: "id IS NOT NULL"
-    // cumple (el id es la clave primaria, nunca nulo) y borra todo.
-    const { error } = await supabase.from('newsletter_history').delete().not('id', 'is', null);
+    try {
+      if (DATA_SOURCE === 'api') {
+        await clearNewsletterHistory();
+      } else {
+        // PostgREST exige siempre una condición en DELETE: "id IS NOT NULL"
+        // cumple (el id es la clave primaria, nunca nulo) y borra todo.
+        const { error } = await supabase.from('newsletter_history').delete().not('id', 'is', null);
+        if (error) throw error;
+      }
+      await loadHistory();
+    } catch (e) {
+      setHistoryErr(`No se pudo borrar el historial: ${e.message}`);
+    }
     setHistoryBusy(false);
-    if (error) { setHistoryErr(`No se pudo borrar el historial: ${error.message}`); return; }
-    loadHistory();
   };
 
   return (

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
-import { supabase, configured } from '../data/supabase';
+import { DATA_SOURCE, supabase, configured } from '../data/supabase';
+import { getPublicSetting } from '../data/api';
 import { LEGAL, LEGAL_ORDER } from '../data/legalContent';
 
 // ============================================================
@@ -92,8 +93,19 @@ export default function LegalPage() {
   const [override, setOverride] = useState('');
 
   useEffect(() => {
-    if (!configured || !supabase || !doc) return;
+    if (!doc) return;
     let alive = true;
+
+    if (DATA_SOURCE === 'api') {
+      getPublicSetting(doc.key)
+        .then(value => {
+          if (alive && typeof value === 'string' && value.trim()) setOverride(value);
+        })
+        .catch(() => { /* sin red seguimos con el texto de código */ });
+      return () => { alive = false; };
+    }
+
+    if (!configured || !supabase) return;
     supabase.from('settings').select('value').eq('key', doc.key).maybeSingle()
       .then(({ data }) => {
         if (alive && data && typeof data.value === 'string' && data.value.trim()) {

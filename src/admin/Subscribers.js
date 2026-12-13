@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
-import { supabase } from '../data/supabase';
+import { DATA_SOURCE, supabase } from '../data/supabase';
+import { getSubscribers, deleteSubscriber } from '../data/api';
 import { fmtDate } from './helpers';
 
 export default function Subscribers() {
@@ -11,19 +12,28 @@ export default function Subscribers() {
 
   const load = async () => {
     setErr('');
-    const { data, error } = await supabase.from('subscribers')
-      .select('*')
-      .order('created_at', { ascending: false })
-      .limit(1000);
-    if (error) {
-      const msg = /does not exist|schema cache/i.test(error.message || '')
-        ? 'La tabla de suscriptores no existe todavía. Ejecuta supabase/upgrade-2026-10-24.sql en Supabase.'
-        : error.message;
-      setErr(msg);
-      return;
+    try {
+      if (DATA_SOURCE === 'api') {
+        setRows(await getSubscribers());
+        setLoaded(true);
+        return;
+      }
+      const { data, error } = await supabase.from('subscribers')
+        .select('*')
+        .order('created_at', { ascending: false })
+        .limit(1000);
+      if (error) {
+        const msg = /does not exist|schema cache/i.test(error.message || '')
+          ? 'La tabla de suscriptores no existe todavía. Ejecuta supabase/upgrade-2026-10-24.sql en Supabase.'
+          : error.message;
+        setErr(msg);
+        return;
+      }
+      setRows(data || []);
+      setLoaded(true);
+    } catch (e) {
+      setErr(e.message);
     }
-    setRows(data || []);
-    setLoaded(true);
   };
 
   useEffect(() => { load(); }, []);
@@ -31,10 +41,19 @@ export default function Subscribers() {
   const remove = async (row) => {
     if (!window.confirm(`¿Quitar a ${row.email} de la lista?`)) return;
     setBusy(true);
-    const { error } = await supabase.from('subscribers').delete().eq('id', row.id);
+    try {
+      if (DATA_SOURCE === 'api') {
+        await deleteSubscriber(row.id);
+        setRows(r => r.filter(x => x.id !== row.id));
+      } else {
+        const { error } = await supabase.from('subscribers').delete().eq('id', row.id);
+        if (error) throw error;
+        setRows(r => r.filter(x => x.id !== row.id));
+      }
+    } catch (e) {
+      setErr(e.message);
+    }
     setBusy(false);
-    if (error) { setErr(error.message); return; }
-    setRows(r => r.filter(x => x.id !== row.id));
   };
 
   const searched = useMemo(() => {

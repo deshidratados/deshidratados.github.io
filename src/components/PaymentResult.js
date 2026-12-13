@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { useSearchParams, Link } from 'react-router-dom';
 import { useCart } from '../context/CartContext';
+import { DATA_SOURCE } from '../data/supabase';
+import { confirmEnzonaPayment } from '../data/api';
 
 const SUPABASE_URL = process.env.REACT_APP_SUPABASE_URL;
 const SUPABASE_ANON = process.env.REACT_APP_SUPABASE_ANON_KEY;
@@ -37,9 +39,21 @@ function OrderNumber({ orderId }) {
 export default function PaymentResult({ type }) {
   const [params] = useSearchParams();
   // Enzona añade ?transaction_uuid=... al volver de la pasarela.
+  // Puede quedar dentro del hash (#/pago/exito?transaction_uuid=...) o antes
+  // del hash (/?transaction_uuid=...#/pago/exito); leemos ambos casos.
+  const rawParams = new URLSearchParams(window.location.search);
   const transactionUuid =
-    params.get('transaction_uuid') || params.get('transactionUuid') || '';
-  const orderFromUrl = params.get('order') || '';
+    params.get('transaction_uuid') ||
+    params.get('transactionUuid') ||
+    rawParams.get('transaction_uuid') ||
+    rawParams.get('transactionUuid') ||
+    '';
+  const orderFromUrl =
+    params.get('order') ||
+    params.get('orderId') ||
+    rawParams.get('order') ||
+    rawParams.get('orderId') ||
+    '';
 
   const { clearCart } = useCart();
   const [cleared, setCleared] = useState(false);
@@ -64,17 +78,21 @@ export default function PaymentResult({ type }) {
 
     (async () => {
       try {
-        const resp = await fetch(`${SUPABASE_URL}/functions/v1/enzona-confirm`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'apikey': SUPABASE_ANON,
-            'Authorization': `Bearer ${SUPABASE_ANON}`
-          },
-          body: JSON.stringify({ transaction_uuid: transactionUuid })
-        });
+        const data = DATA_SOURCE === 'api'
+          ? await confirmEnzonaPayment(transactionUuid, orderFromUrl)
+          : await (async () => {
+              const resp = await fetch(`${SUPABASE_URL}/functions/v1/enzona-confirm`, {
+                method: 'POST',
+                headers: {
+                  'Content-Type': 'application/json',
+                  'apikey': SUPABASE_ANON,
+                  'Authorization': `Bearer ${SUPABASE_ANON}`
+                },
+                body: JSON.stringify({ transaction_uuid: transactionUuid })
+              });
+              return resp.json().catch(() => ({}));
+            })();
 
-        const data = await resp.json().catch(() => ({}));
         if (cancelled) return;
 
         if (data.orderId) setOrderId(data.orderId);
@@ -87,7 +105,7 @@ export default function PaymentResult({ type }) {
     })();
 
     return () => { cancelled = true; };
-  }, [type, transactionUuid]);
+  }, [type, transactionUuid, orderFromUrl]);
 
   if (type === 'exito') {
     const checking = verify === 'checking';
