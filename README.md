@@ -127,6 +127,7 @@ El código de cada pantalla conserva la rama Supabase. Para usarlo:
 | POST | `/api/admin/login.php` | Login (sesión + CSRF) |
 | GET | `/api/admin/session.php` | Sesión y token CSRF |
 | POST | `/api/admin/logout.php` | Cerrar sesión |
+| POST | `/api/admin/password.php` | Cambiar la contraseña del panel |
 | CRUD | `/api/admin/{products,variants,categories,presentations,orders,reviews,subscribers,settings}.php` | Panel |
 | GET | `/api/admin/stats.php` | Pedidos, reseñas, suscriptores y catálogo |
 | GET | `/api/admin/dashboard.php` | Resumen del panel |

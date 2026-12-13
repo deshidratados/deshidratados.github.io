@@ -131,6 +131,13 @@ export async function logout() {
   }
 }
 
+export async function changePassword(currentPassword, newPassword) {
+  return request('/admin/password.php', {
+    method: 'POST',
+    body: { current_password: currentPassword, new_password: newPassword },
+  });
+}
+
 // ---------------- Productos y variantes ----------------
 
 export async function getProducts() {

@@ -12,6 +12,7 @@ import Orders from './Orders';
 import Stats from './Stats';
 import Subscribers from './Subscribers';
 import Settings from './Settings';
+import Account from './Account';
 import './admin.css';
 
 function AdminLayout() {
@@ -33,6 +34,7 @@ function AdminLayout() {
           <NavLink to="/admin/pedidos">Pedidos</NavLink>
           <NavLink to="/admin/suscriptores">Suscriptores</NavLink>
           <NavLink to="/admin/configuracion">Configuración</NavLink>
+          <NavLink to="/admin/cuenta">Mi cuenta</NavLink>
         </nav>
       </aside>
       <div className="adm-main">
@@ -84,6 +86,7 @@ export default function AdminApp() {
             <Route path="pedidos" element={<Orders />} />
             <Route path="suscriptores" element={<Subscribers />} />
             <Route path="configuracion" element={<Settings />} />
+            <Route path="cuenta" element={<Account />} />
           </Route>
         </Route>
       </Routes>
