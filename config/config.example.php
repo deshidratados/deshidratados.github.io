@@ -31,7 +31,7 @@ return [
             // Cambia a true cuando estén las credenciales del comercio.
             'enabled'         => false,
             // Solo para pruebas locales: simula el pago sin llamar a Enzona.
-            // Se ignora si 'env' es 'production'.
+            // Se activa únicamente si 'env' es local, development o testing.
             'mock'            => false,
             'env'             => 'sandbox', // sandbox | production
             'consumer_key'    => '',

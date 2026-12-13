@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useShop, submitOrder } from '../data/shop';
 import { useCurrency } from '../data/currency';
 import { DATA_SOURCE } from '../data/supabase';
@@ -79,16 +79,30 @@ function buildWaUrl(shop, items, total, customer, buyer, fmt) {
   return `https://wa.me/${shop.whatsapp}?text=${encodeURIComponent(lines.join('\n'))}`;
 }
 
-export default function CheckoutForm({ items, total, onPlaced, onClose }) {
+export default function CheckoutForm({ items, total, onPlaced, onClose, isOpen }) {
   const { shop } = useShop();
   const { fmt } = useCurrency();
   const [name, setName] = useState('');
   const [region, setRegion] = useState(detectRegion);
   const [phone, setPhone] = useState('');
-  const [paymentMethod, setPaymentMethod] = useState('whatsapp'); // 'whatsapp' | 'enzona'
+  const [paymentMethod, setPaymentMethod] = useState('whatsapp'); // 'whatsapp' | 'transfermovil' | 'enzona'
   const [state, setState] = useState('idle'); // idle | saving | done | error | redirecting
   const [note, setNote] = useState('');
   const [enzonaEnabled] = useState(true); // Se puede controlar desde settings más adelante
+  // Pedido ya creado para un intento de Enzona. Si falla la pasarela y el
+  // cliente reintenta con la misma canasta, reutilizamos el pedido en vez de
+  // duplicarlo.
+  const pendingOrder = useRef(null);
+
+  // Al cerrar la canasta se limpia el resultado del último pedido. Sin esto,
+  // el formulario seguía mostrando «Pedido registrado» en la siguiente compra
+  // y nunca volvían a aparecer los métodos de pago.
+  useEffect(() => {
+    if (!isOpen && (state === 'done' || state === 'error' || state === 'redirecting')) {
+      setState('idle');
+      setNote('');
+    }
+  }, [isOpen, state]);
 
   const digits = phone.replace(/\D/g, '');
   const buyer = COUNTRIES.find(c => c.region === region) || COUNTRIES[0];
@@ -118,6 +132,9 @@ export default function CheckoutForm({ items, total, onPlaced, onClose }) {
 
     if (paymentMethod === 'whatsapp') {
       const waUrl = buildWaUrl(shop, items, total, customer, buyer, fmt);
+      // Abrimos la pestaña antes del await: si se abre después, el navegador
+      // puede considerarla una ventana emergente y bloquearla.
+      const waWindow = window.open('about:blank', '_blank');
 
       const res = await submitOrder({
         customerName: customer.name || 'Cliente sin nombre',
@@ -128,15 +145,28 @@ export default function CheckoutForm({ items, total, onPlaced, onClose }) {
         paymentStatus: 'pendiente'
       });
 
-      window.open(waUrl, '_blank', 'noopener,noreferrer');
+      if (waWindow) {
+        try {
+          waWindow.opener = null;
+          waWindow.location.replace(waUrl);
+        } catch {
+          waWindow.close();
+          window.location.href = waUrl;
+        }
+      } else {
+        window.location.href = waUrl;
+      }
 
       if (res.ok) {
         setState('done');
+        pendingOrder.current = null;
+        onPlaced();
       } else {
+        // El mensaje de WhatsApp ya está preparado, pero no vaciamos la
+        // canasta: el cliente puede reintentar guardar el pedido.
         setState('error');
         setNote('No pudimos guardar tu pedido en línea, pero tu mensaje de WhatsApp ya está listo.');
       }
-      onPlaced();
       return;
     }
 
@@ -158,30 +188,44 @@ export default function CheckoutForm({ items, total, onPlaced, onClose }) {
 
       setState('done');
       setNote('Pedido registrado. Te contactaremos por WhatsApp para darte los datos de Transfermóvil y confirmar tu pago.');
+      pendingOrder.current = null;
       onPlaced();
       return;
     }
 
     // Flujo Enzona
     if (paymentMethod === 'enzona') {
-      const res = await submitOrder({
-        customerName: customer.name || 'Cliente sin nombre',
-        phone: customer.phone,
-        items: items.map(i => ({ id: i.id, name: i.name, variant: i.variant, quantity: i.quantity })),
-        total,
-        paymentMethod: 'enzona',
-        paymentStatus: 'pendiente'
+      const signature = JSON.stringify({
+        items: items.map(i => [i.id, i.variant.id, i.quantity]),
+        total
       });
 
-      if (!res.ok || !res.data?.id) {
-        setState('error');
-        setNote('No pudimos crear el pedido para Enzona. Inténtalo de nuevo o elige pagar por WhatsApp.');
-        return;
-      }
-
       try {
+        let orderId = pendingOrder.current && pendingOrder.current.signature === signature
+          ? pendingOrder.current.orderId
+          : null;
+
+        if (!orderId) {
+          const res = await submitOrder({
+            customerName: customer.name || 'Cliente sin nombre',
+            phone: customer.phone,
+            items: items.map(i => ({ id: i.id, name: i.name, variant: i.variant, quantity: i.quantity })),
+            total,
+            paymentMethod: 'enzona',
+            paymentStatus: 'pendiente'
+          });
+
+          if (!res.ok || !res.data?.id) {
+            setState('error');
+            setNote('No pudimos crear el pedido para Enzona. Inténtalo de nuevo o elige pagar por WhatsApp.');
+            return;
+          }
+
+          orderId = res.data.id;
+          pendingOrder.current = { signature, orderId };
+        }
+
         setState('redirecting');
-        const orderId = res.data.id;
         const origin = window.location.origin;
         const basePath = window.location.pathname.replace(/\/$/, '');
         const returnUrl = `${origin}${basePath}/#/pago/exito`;
@@ -216,9 +260,11 @@ export default function CheckoutForm({ items, total, onPlaced, onClose }) {
         window.location.href = resp.paymentUrl;
         return;
       } catch (err) {
+        // El pedido ya puede existir. No vaciamos la canasta: así el cliente
+        // puede reintentar el pago (se reutiliza el mismo pedido) sin perder
+        // los productos.
         setState('error');
         setNote(err.message || 'Error al conectar con Enzona. Prueba a pagar por WhatsApp.');
-        onPlaced();
         return;
       }
     }
@@ -229,6 +275,9 @@ export default function CheckoutForm({ items, total, onPlaced, onClose }) {
       <div className="co-done">
         <p className="co-ok">☀ ¡Pedido registrado!</p>
         <p>{note || 'Te contactaremos para coordinar el pago y la entrega.'}</p>
+        <button type="button" className="wa-btn" onClick={onClose}>
+          Volver a la tienda
+        </button>
       </div>
     );
   }
@@ -329,18 +378,17 @@ export default function CheckoutForm({ items, total, onPlaced, onClose }) {
             </label>
           )}
 
-          <label style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '10px 12px', border: paymentMethod === 'qvapay' ? '1.5px solid #6b46c1' : '1px solid #e7e2dc', borderRadius: '10px', cursor: 'pointer', background: paymentMethod === 'qvapay' ? '#f9f7ff' : '#fff' }}>
+          <label style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '10px 12px', border: '1px solid #e7e2dc', borderRadius: '10px', cursor: 'not-allowed', background: '#fafafa', opacity: .65 }}>
             <input
               type="radio"
               name="paymentMethod"
               value="qvapay"
-              checked={paymentMethod === 'qvapay'}
-              onChange={(e) => setPaymentMethod(e.target.value)}
+              disabled
             />
             <img src={process.env.PUBLIC_URL + '/payments/QvaPay.png'} alt="QvaPay" width="26" height="26" style={{ borderRadius: '6px' }} />
             <div style={{ display: 'flex', flexDirection: 'column', lineHeight: '1.2' }}>
               <span style={{ fontWeight: '600', fontSize: '14px' }}>Pagar con QvaPay</span>
-              <span style={{ fontSize: '12px', color: '#5D6850' }}>Pago online</span>
+              <span style={{ fontSize: '12px', color: '#5D6850' }}>Próximamente</span>
             </div>
           </label>
         </div>

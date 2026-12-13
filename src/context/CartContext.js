@@ -15,7 +15,7 @@ const cartReducer = (state, action) => {
             : item
         );
       }
-      return [...state, { ...action.payload, quantity: 1 }];
+      return [...state, { ...action.payload, quantity: action.payload.quantity || 1 }];
     }
     case 'UPDATE_QTY':
       return state.map(item =>

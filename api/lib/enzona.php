@@ -43,12 +43,50 @@ function enzona_configured()
         && $c['merchant_uuid'] !== '';
 }
 
-// El modo de prueba solo se permite fuera de producción para que una
-// configuración olvidada no marque pedidos como pagados en el hosting real.
+// El modo de prueba solo se permite en entornos locales de desarrollo. Así
+// una configuración olvidada (env vacío o mal escrito) nunca marca pedidos
+// como pagados en el hosting real.
 function enzona_mock_enabled()
 {
     $c = enzona_config();
-    return !empty($c['mock']) && cfg('env') !== 'production';
+    if (empty($c['mock'])) {
+        return false;
+    }
+    $env = strtolower((string) cfg('env', 'production'));
+    return in_array($env, ['local', 'development', 'dev', 'testing', 'test'], true);
+}
+
+/**
+ * URL base del directorio donde viven los endpoints de pago, calculada a
+ * partir de la propia petición. Sirve para construir el enlace de la
+ * pasarela simulada sin depender de una variable de entorno.
+ */
+function enzona_payments_base_url()
+{
+    $https = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
+        || (isset($_SERVER['HTTP_X_FORWARDED_PROTO']) && $_SERVER['HTTP_X_FORWARDED_PROTO'] === 'https');
+    $scheme = $https ? 'https' : 'http';
+    $host = isset($_SERVER['HTTP_HOST']) && $_SERVER['HTTP_HOST'] !== ''
+        ? $_SERVER['HTTP_HOST']
+        : 'localhost';
+    $script = isset($_SERVER['SCRIPT_NAME']) && $_SERVER['SCRIPT_NAME'] !== ''
+        ? $_SERVER['SCRIPT_NAME']
+        : '/api/payments/enzona-create.php';
+    $dir = rtrim(str_replace('\\', '/', dirname($script)), '/');
+    return $scheme . '://' . $host . $dir;
+}
+
+/**
+ * Enlace a la pasarela simulada. Solo se usa cuando enzona_mock_enabled().
+ */
+function enzona_mock_url($orderId, $returnUrl, $cancelUrl, $amountCUP = '')
+{
+    return enzona_payments_base_url() . '/enzona-mock.php?' . http_build_query([
+        'order'  => (string) $orderId,
+        'return' => (string) $returnUrl,
+        'cancel' => (string) $cancelUrl,
+        'amount' => (string) $amountCUP,
+    ]);
 }
 
 function enzona_api_base()
@@ -199,13 +237,13 @@ function enzona_create_payment(array $order, $returnUrl, $cancelUrl)
 
     $invoiceNo = 'SV-' . strtoupper(substr($orderId, 0, 8)) . '-' . substr((string) time(), -6);
 
-    // Modo de prueba local: no llama a Enzona, pero conserva el mismo contrato.
+    // Modo de prueba local: no llama a Enzona, pero conserva el mismo contrato
+    // y pasa por una pasarela simulada. Antes devolvía directamente la URL de
+    // éxito, así que el pedido aparecía pagado sin que el cliente viera ningún
+    // paso de pago.
     if (enzona_mock_enabled()) {
         $transactionUuid = 'mock-' . $orderId . '-' . time();
-        $link = enzona_append_query($returnUrl, [
-            'transaction_uuid' => $transactionUuid,
-            'order'            => $orderId,
-        ]);
+        $link = enzona_mock_url($orderId, $returnUrl, $cancelUrl, $amountCUP);
 
         update_row('orders', [
             'payment_ref' => $transactionUuid,
@@ -402,15 +440,18 @@ function enzona_confirm_payment($transactionUuid, $orderId = '')
     }
 
     if (enzona_mock_enabled() && strpos($transactionUuid, 'mock-') === 0) {
-        if ($order) {
+        // Solo aceptamos el identificador que quedó guardado en el pedido.
+        // Así no basta con inventar un «mock-…» para marcar un pedido pagado.
+        if ($order && hash_equals((string) $order['payment_ref'], $transactionUuid)) {
             update_row('orders', [
                 'payment_status' => 'pagado',
                 'paid_at'        => to_db_dt(gmdate('c')),
                 'payment_detail' => json_encode(['mock' => true], JSON_UNESCAPED_UNICODE),
             ], 'id = ?', [$order['id']]);
             $order['payment_status'] = 'pagado';
+            return [true, 'mock', true, $order];
         }
-        return [true, 'mock', true, $order];
+        return [false, 'mock-invalid', false, $order];
     }
 
     if (!enzona_configured()) {
@@ -447,7 +488,8 @@ function enzona_confirm_payment($transactionUuid, $orderId = '')
     }
 
     $statusName = enzona_extract_status($statusData);
-    $paid = $completeOk || enzona_is_paid_status($statusName, $statusData);
+    $paid = enzona_is_paid_status($statusName, $statusData)
+        || ($completeOk && !enzona_is_failed_status($statusName));
 
     if ($order) {
         if ($paid && $order['payment_status'] !== 'pagado') {

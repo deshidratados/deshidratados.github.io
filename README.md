@@ -124,6 +124,7 @@ El código de cada pantalla conserva la rama Supabase. Para usarlo:
 | GET | `/api/settings.php?key=…` | Ajustes públicos y textos legales |
 | POST | `/api/payments/enzona-create.php` | Crear pago Enzona y obtener enlace |
 | GET/POST | `/api/payments/enzona-confirm.php` | Confirmar pago al volver de Enzona |
+| GET | `/api/payments/enzona-mock.php` | Pasarela simulada (solo modo mock local) |
 | POST | `/api/admin/login.php` | Login (sesión + CSRF) |
 | GET | `/api/admin/session.php` | Sesión y token CSRF |
 | POST | `/api/admin/logout.php` | Cerrar sesión |
@@ -165,8 +166,10 @@ Configúralo en `config/config.php`:
 ],
 ```
 
-`mock=true` simula el pago sin llamar a Enzona para probar el flujo completo en
-la VM local. Se ignora automáticamente cuando `env` es `production`.
+`mock=true` simula el pago sin llamar a Enzona. El checkout redirige a
+`api/payments/enzona-mock.php`, una pasarela de prueba con botones para aprobar
+o cancelar. Solo se activa si `env` es `local`, `development` o `testing`; en
+cualquier otro entorno (incluido `production`) se ignora.
 
 ## Scripts
 

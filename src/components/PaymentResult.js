@@ -58,21 +58,32 @@ export default function PaymentResult({ type }) {
   const { clearCart } = useCart();
   const [cleared, setCleared] = useState(false);
   const [orderId, setOrderId] = useState(orderFromUrl);
+  const canConfirm = Boolean(transactionUuid || orderFromUrl);
   // idle | checking | paid | pending
   const [verify, setVerify] = useState(
-    type === 'exito' && transactionUuid ? 'checking' : 'idle'
+    type === 'exito' && canConfirm ? 'checking' : 'idle'
   );
 
+  // La canasta se vacía solo cuando el pago está confirmado. Antes se vaciaba
+  // al abrir cualquier resultado, incluido «cancelado», y el cliente perdía
+  // los productos sin haber pagado.
   useEffect(() => {
-    if (!cleared) {
+    if (verify === 'paid' && !cleared) {
       try { clearCart(); } catch {}
       setCleared(true);
     }
-  }, [cleared, clearCart]);
+  }, [verify, cleared, clearCart]);
 
   // Al volver de Enzona, cerramos la transacción y marcamos el pedido como pagado.
   useEffect(() => {
-    if (type !== 'exito' || !transactionUuid) return;
+    if (type !== 'exito' || !canConfirm) return;
+
+    // La función de Supabase necesita el identificador de Enzona. La API
+    // propia también puede confirmar solo con el número de pedido.
+    if (DATA_SOURCE !== 'api' && !transactionUuid) {
+      setVerify('idle');
+      return;
+    }
 
     let cancelled = false;
 
@@ -105,11 +116,12 @@ export default function PaymentResult({ type }) {
     })();
 
     return () => { cancelled = true; };
-  }, [type, transactionUuid, orderFromUrl]);
+  }, [type, transactionUuid, orderFromUrl, canConfirm]);
 
   if (type === 'exito') {
     const checking = verify === 'checking';
     const paid = verify === 'paid';
+    const unknown = verify === 'idle' && !canConfirm;
 
     return (
       <section style={pageStyle}>
@@ -117,7 +129,7 @@ export default function PaymentResult({ type }) {
           {checking ? '⏳' : paid ? '✅' : '🕒'}
         </div>
         <h1 style={titleStyle}>
-          {checking ? 'Verificando tu pago…' : paid ? '¡Pago recibido!' : 'Pago en proceso'}
+          {checking ? 'Verificando tu pago…' : paid ? '¡Pago recibido!' : unknown ? 'No pudimos identificar el pago' : 'Pago en proceso'}
         </h1>
         <p style={textStyle}>
           {checking ? (
@@ -126,6 +138,11 @@ export default function PaymentResult({ type }) {
             <>
               Gracias por tu compra. Hemos recibido tu pago correctamente.<br />
               Te contactaremos por WhatsApp o teléfono para coordinar la entrega.
+            </>
+          ) : unknown ? (
+            <>
+              No encontramos los datos de la transacción en el enlace.<br />
+              Si ya pagaste, escríbenos por WhatsApp con tu número de pedido y lo verificamos.
             </>
           ) : (
             <>
