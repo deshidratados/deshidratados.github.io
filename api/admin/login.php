@@ -13,7 +13,7 @@ $password = isset($body['password']) ? (string) $body['password'] : '';
 
 $admin = login_admin($email, $password);
 if (!$admin) {
-    fail('Correo o contraseña incorrectos.', 401);
+    fail('Usuario o contraseña incorrectos.', 401);
 }
 
 json_out([

@@ -49,8 +49,8 @@ export default function Login() {
           Salud &amp; Vida · Panel
         </h1>
         <p className="adm-sub">Inicia sesión para administrar la tienda.</p>
-        <label>Correo
-          <input type="email" value={email} onChange={e => setEmail(e.target.value)} required autoFocus />
+        <label>Usuario o correo
+          <input type="text" value={email} onChange={e => setEmail(e.target.value)} required autoFocus autoComplete="username" />
         </label>
         <label>Contraseña
           <input type="password" value={password} onChange={e => setPassword(e.target.value)} required />

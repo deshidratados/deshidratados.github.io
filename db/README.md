@@ -55,13 +55,15 @@ elegir `schema.mariadb.sql` → Continuar.
 
 ## Crear o cambiar la contraseña de un administrador
 
-La contraseña se guarda con `password_hash()` (bcrypt). Ejemplo por SSH:
+La contraseña se guarda con `password_hash()` (bcrypt). El identificador
+(`email`) puede ser un correo o un usuario corto, por ejemplo `admin`.
+Ejemplo por SSH:
 
 ```bash
 HASH=$(php -r 'echo password_hash($argv[1], PASSWORD_BCRYPT);' 'MiClaveNueva')
 mysql -u deshidratados -p deshidratados -e \
   "INSERT INTO admin_users (email, password_hash, name)
-   VALUES ('admin@solaria.cu', '$HASH', 'Administrador')
+   VALUES ('admin', '$HASH', 'admin')
    ON DUPLICATE KEY UPDATE password_hash=VALUES(password_hash);"
 ```
 

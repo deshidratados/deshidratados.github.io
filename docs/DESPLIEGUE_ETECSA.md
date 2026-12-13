@@ -58,9 +58,9 @@ del DocumentRoot.
    ```sql
    INSERT INTO admin_users (email, password_hash, name)
    VALUES (
-     'admin@tudominio.cu',
+     'admin',
      '$2y$10$...hash...',
-     'Administrador'
+     'admin'
    );
    ```
 
