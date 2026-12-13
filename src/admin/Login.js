@@ -43,7 +43,7 @@ export default function Login() {
 
   return (
     <div className="adm-plain">
-      <form className="adm-card adm-login adm-form" onSubmit={onSubmit}>
+      <form className="adm-card adm-login adm-form" onSubmit={onSubmit} noValidate>
         <h1>
           <img src={process.env.PUBLIC_URL + '/logo_tienda.png'} alt="" style={{ height: '38px', width: 'auto', verticalAlign: '-8px', borderRadius: '8px', marginRight: '10px' }} />
           Salud &amp; Vida · Panel
