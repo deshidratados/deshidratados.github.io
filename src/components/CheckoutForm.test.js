@@ -49,6 +49,24 @@ beforeEach(() => {
   jest.clearAllMocks();
 });
 
+// jsdom no implementa la navegación real; interceptamos location para poder
+// comprobar la redirección a Enzona sin errores en la salida de las pruebas.
+const originalLocation = window.location;
+beforeAll(() => {
+  Object.defineProperty(window, 'location', {
+    configurable: true,
+    writable: true,
+    value: { origin: 'http://localhost', pathname: '/', href: '' }
+  });
+});
+afterAll(() => {
+  Object.defineProperty(window, 'location', {
+    configurable: true,
+    writable: true,
+    value: originalLocation
+  });
+});
+
 test('vuelve a mostrar los métodos de pago tras cerrar y abrir la canasta', async () => {
   submitOrder.mockResolvedValue({ ok: true, data: { id: 'o1' } });
   const { rerender, onPlaced, onClose } = setup();
@@ -87,4 +105,19 @@ test('si falla Enzona no vacía la canasta y deja reintentar', async () => {
   expect(onPlaced).not.toHaveBeenCalled();
   expect(screen.getByText('Método de pago')).toBeInTheDocument();
   expect(screen.getByRole('button', { name: /Pagar con Enzona/i })).toBeInTheDocument();
+});
+
+test('el retorno de Enzona incluye el pedido para poder confirmarlo', async () => {
+  submitOrder.mockResolvedValue({ ok: true, data: { id: 'o3' } });
+  createEnzonaPayment.mockResolvedValue({ paymentUrl: 'https://pay.example/x' });
+  setup();
+
+  fireEvent.click(screen.getByRole('radio', { name: /Pagar con Enzona/i }));
+  fireEvent.click(screen.getByRole('button', { name: /Pagar con Enzona/i }));
+
+  await waitFor(() => expect(createEnzonaPayment).toHaveBeenCalledTimes(1));
+  const [orderId, returnUrl, cancelUrl] = createEnzonaPayment.mock.calls[0];
+  expect(orderId).toBe('o3');
+  expect(returnUrl).toContain('/#/pago/exito?order=o3');
+  expect(cancelUrl).toContain('/#/pago/cancelado?order=o3');
 });

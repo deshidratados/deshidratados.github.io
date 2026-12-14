@@ -38,9 +38,10 @@ function OrderNumber({ orderId }) {
 
 export default function PaymentResult({ type }) {
   const [params] = useSearchParams();
-  // Enzona añade ?transaction_uuid=... al volver de la pasarela.
-  // Puede quedar dentro del hash (#/pago/exito?transaction_uuid=...) o antes
-  // del hash (/?transaction_uuid=...#/pago/exito); leemos ambos casos.
+  // Enzona no añade parámetros al volver: el pedido viaja en la return_url
+  // (#/pago/exito?order=...) y el UUID se recupera del pedido en el servidor.
+  // Aun así aceptamos transaction_uuid por si llega desde otra pasarela.
+  // Puede quedar dentro del hash o antes del hash; leemos ambos casos.
   const rawParams = new URLSearchParams(window.location.search);
   const transactionUuid =
     params.get('transaction_uuid') ||

@@ -145,9 +145,13 @@ El flujo vive entero en PHP; el navegador nunca ve las credenciales.
 1. El checkout crea el pedido con `payment_method=enzona`.
 2. `POST /api/payments/enzona-create.php` pide el token, crea el pago en
    Enzona, guarda `payment_ref`/`payment_url` y devuelve el enlace.
-3. Enzona redirige a `/#/pago/exito?transaction_uuid=…`.
-4. `enzona-confirm.php` cierra la transacción; solo si Enzona la confirma se
-   marca el pedido como `pagado` y se guarda `paid_at` y `payment_detail`.
+3. Enzona devuelve al cliente a `/#/pago/exito?order=…` (el número de pedido
+   viaja en la `return_url` porque Enzona no añade parámetros).
+4. `enzona-confirm.php` consulta la transacción, comprueba que la moneda, el
+   importe y `merchant_op_id` coinciden con el pedido y solo entonces llama a
+   `complete`. El pedido se marca `pagado` únicamente si el estado final es
+   **1111 (aceptada)**; `1116` (confirmada por el comprador) sigue pendiente
+   hasta que se cobra. `1112/1114/1115/1117` se guardan como `fallido`.
 
 Configúralo en `config/config.php`:
 

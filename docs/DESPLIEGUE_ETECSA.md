@@ -178,9 +178,12 @@ Prueba también:
 - **Enzona:** los endpoints PHP ya están implementados
   (`api/payments/enzona-create.php` y `enzona-confirm.php`). Para activarlos,
   rellena `payments.enzona` en `config/config.php`, pon `enabled=true` y prueba
-  en `sandbox` antes de cambiar `env` a `production`. El modo `mock` solo
-  funciona con `env` igual a `local`, `development` o `testing`; en ese caso el
-  checkout pasa por la pasarela simulada `api/payments/enzona-mock.php`.
+  en `sandbox` antes de cambiar `env` a `production`. La confirmación consulta
+  el pago, verifica importe/moneda/operación y solo marca `pagado` con estado
+  **1111**; `1116` se queda pendiente hasta cerrar la transacción. El modo
+  `mock` solo funciona con `env` igual a `local`, `development` o `testing`; en
+  ese caso el checkout pasa por la pasarela simulada
+  `api/payments/enzona-mock.php`.
 - **QvaPay:** el esquema y el panel ya guardan el método, pero el checkout
   todavía lo muestra como «próximamente».
 - **Copia de seguridad:** programa exportaciones de phpMyAdmin y descarga

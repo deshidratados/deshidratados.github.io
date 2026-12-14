@@ -228,8 +228,11 @@ export default function CheckoutForm({ items, total, onPlaced, onClose, isOpen }
         setState('redirecting');
         const origin = window.location.origin;
         const basePath = window.location.pathname.replace(/\/$/, '');
-        const returnUrl = `${origin}${basePath}/#/pago/exito`;
-        const cancelUrl = `${origin}${basePath}/#/pago/cancelado`;
+        // Enzona no añade nada al volver: el número de pedido tiene que ir en
+        // la propia URL para poder confirmar el pago al regresar.
+        const orderParam = `order=${encodeURIComponent(orderId)}`;
+        const returnUrl = `${origin}${basePath}/#/pago/exito?${orderParam}`;
+        const cancelUrl = `${origin}${basePath}/#/pago/cancelado?${orderParam}`;
 
         const resp = DATA_SOURCE === 'api'
           ? await createEnzonaPayment(orderId, returnUrl, cancelUrl)
