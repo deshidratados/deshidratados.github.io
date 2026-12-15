@@ -123,6 +123,29 @@ function enzona_http($method, $url, array $headers, $body = null)
         CURLOPT_SSL_VERIFYPEER => true,
         CURLOPT_SSL_VERIFYHOST => 2,
     ];
+
+    // En algunas VMs/instalaciones PHP no está configurado curl.cainfo; si el
+    // bundle del sistema existe, lo usamos para validar TLS correctamente.
+    $cainfo = ini_get('curl.cainfo');
+    if (!is_string($cainfo) || $cainfo === '' || !is_file($cainfo)) {
+        $candidates = [
+            dirname(__DIR__, 2) . '/config/cacert.pem',
+            '/etc/ssl/certs/ca-certificates.crt',
+            '/etc/pki/tls/certs/ca-bundle.crt',
+            '/etc/ssl/certs/ca-bundle.crt',
+            '/etc/ssl/cert.pem',
+        ];
+        $configured = cfg('ca_bundle');
+        if (is_string($configured) && $configured !== '') {
+            array_unshift($candidates, $configured);
+        }
+        foreach ($candidates as $candidate) {
+            if (is_string($candidate) && is_file($candidate)) {
+                $opts[CURLOPT_CAINFO] = $candidate;
+                break;
+            }
+        }
+    }
     if ($body !== null) {
         $opts[CURLOPT_POSTFIELDS] = $body;
     }
