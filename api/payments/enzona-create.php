@@ -39,8 +39,16 @@ foreach ([$returnUrl, $cancelUrl] as $url) {
         fail('La URL de retorno no es válida.', 422);
     }
 }
+// Enzona rechaza URLs con IP loopback (127.0.0.1) como return/cancel_url.
+// En pruebas locales normalizamos a localhost (mismo destino para el navegador).
+foreach (['returnUrl', 'cancelUrl'] as $k) {
+    if ($$k !== '') {
+        $$k = preg_replace('#^(https?://)127\.0\.0\.1([/:]|\z)#i', '$1localhost$2', $$k);
+    }
+}
 if ($returnUrl === '') {
     $host = isset($_SERVER['HTTP_HOST']) ? $_SERVER['HTTP_HOST'] : 'localhost';
+    $host = preg_replace('/^127\.0\.0\.1(?=[:\z])/', 'localhost', $host);
     $returnUrl = 'https://' . $host . '/#/pago/exito';
 }
 

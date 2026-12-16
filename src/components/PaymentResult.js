@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useSearchParams, Link } from 'react-router-dom';
 import { useCart } from '../context/CartContext';
 import { DATA_SOURCE } from '../data/supabase';
@@ -60,14 +60,12 @@ export default function PaymentResult({ type }) {
   const [cleared, setCleared] = useState(false);
   const [orderId, setOrderId] = useState(orderFromUrl);
   const canConfirm = Boolean(transactionUuid || orderFromUrl);
-  // idle | checking | paid | pending
+  // idle | checking | paid | pending | failed
   const [verify, setVerify] = useState(
     type === 'exito' && canConfirm ? 'checking' : 'idle'
   );
+  const [verifyBusy, setVerifyBusy] = useState(false);
 
-  // La canasta se vacía solo cuando el pago está confirmado. Antes se vaciaba
-  // al abrir cualquier resultado, incluido «cancelado», y el cliente perdía
-  // los productos sin haber pagado.
   useEffect(() => {
     if (verify === 'paid' && !cleared) {
       try { clearCart(); } catch {}
@@ -75,62 +73,76 @@ export default function PaymentResult({ type }) {
     }
   }, [verify, cleared, clearCart]);
 
-  // Al volver de Enzona, cerramos la transacción y marcamos el pedido como pagado.
-  useEffect(() => {
+  const runConfirm = useCallback(async () => {
     if (type !== 'exito' || !canConfirm) return;
-
-    // La función de Supabase necesita el identificador de Enzona. La API
-    // propia también puede confirmar solo con el número de pedido.
     if (DATA_SOURCE !== 'api' && !transactionUuid) {
       setVerify('idle');
       return;
     }
+    setVerifyBusy(true);
+    try {
+      const data = DATA_SOURCE === 'api'
+        ? await confirmEnzonaPayment(transactionUuid, orderFromUrl)
+        : await (async () => {
+            const resp = await fetch(`${SUPABASE_URL}/functions/v1/enzona-confirm`, {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                'apikey': SUPABASE_ANON,
+                'Authorization': `Bearer ${SUPABASE_ANON}`
+              },
+              body: JSON.stringify({ transaction_uuid: transactionUuid })
+            });
+            return resp.json().catch(() => ({}));
+          })();
 
-    let cancelled = false;
-
-    (async () => {
-      try {
-        const data = DATA_SOURCE === 'api'
-          ? await confirmEnzonaPayment(transactionUuid, orderFromUrl)
-          : await (async () => {
-              const resp = await fetch(`${SUPABASE_URL}/functions/v1/enzona-confirm`, {
-                method: 'POST',
-                headers: {
-                  'Content-Type': 'application/json',
-                  'apikey': SUPABASE_ANON,
-                  'Authorization': `Bearer ${SUPABASE_ANON}`
-                },
-                body: JSON.stringify({ transaction_uuid: transactionUuid })
-              });
-              return resp.json().catch(() => ({}));
-            })();
-
-        if (cancelled) return;
-
-        if (data.orderId) setOrderId(data.orderId);
-        setVerify(data.paid ? 'paid' : 'pending');
-      } catch {
-        // Si falla la verificación, no asustamos al cliente: el pedido queda
-        // pendiente y lo confirmamos manualmente.
-        if (!cancelled) setVerify('pending');
+      if (data.orderId) setOrderId(data.orderId);
+      if (data.paid) {
+        setVerify('paid');
+      } else if ((data.paymentStatus || '').toLowerCase() === 'fallido') {
+        setVerify('failed');
+      } else {
+        setVerify('pending');
       }
-    })();
+    } catch {
+      setVerify('pending');
+    } finally {
+      setVerifyBusy(false);
+    }
+  }, [type, transactionUuid, orderFromUrl, canConfirm]);
 
+  useEffect(() => {
+    if (type !== 'exito' || !canConfirm) return;
+    let cancelled = false;
+    (async () => {
+      if (cancelled) return;
+      await runConfirm();
+    })();
     return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [type, transactionUuid, orderFromUrl, canConfirm]);
 
   if (type === 'exito') {
-    const checking = verify === 'checking';
+    const checking = verify === 'checking' || verifyBusy;
     const paid = verify === 'paid';
+    const failed = verify === 'failed';
     const unknown = verify === 'idle' && !canConfirm;
 
     return (
       <section style={pageStyle}>
         <div style={{ fontSize: '64px', marginBottom: '16px' }}>
-          {checking ? '⏳' : paid ? '✅' : '🕒'}
+          {checking ? '⏳' : paid ? '✅' : failed ? '⚠️' : '🕒'}
         </div>
         <h1 style={titleStyle}>
-          {checking ? 'Verificando tu pago…' : paid ? '¡Pago recibido!' : unknown ? 'No pudimos identificar el pago' : 'Pago en proceso'}
+          {checking
+            ? 'Verificando tu pago…'
+            : paid
+              ? '¡Pago recibido!'
+              : failed
+                ? 'Pago no completado'
+                : unknown
+                  ? 'No pudimos identificar el pago'
+                  : 'Pago en proceso'}
         </h1>
         <p style={textStyle}>
           {checking ? (
@@ -139,6 +151,11 @@ export default function PaymentResult({ type }) {
             <>
               Gracias por tu compra. Hemos recibido tu pago correctamente.<br />
               Te contactaremos por WhatsApp o teléfono para coordinar la entrega.
+            </>
+          ) : failed ? (
+            <>
+              El pago fue cancelado o rechazado en Enzona. Si quieres, puedes intentar
+              nuevamente desde la tienda.
             </>
           ) : unknown ? (
             <>
@@ -154,6 +171,18 @@ export default function PaymentResult({ type }) {
           )}
         </p>
         <OrderNumber orderId={orderId} />
+        {!checking && !paid && canConfirm && (
+          <div style={{ marginBottom: '16px' }}>
+            <button
+              type="button"
+              style={{ ...buttonStyle, border: 'none', cursor: verifyBusy ? 'not-allowed' : 'pointer' }}
+              onClick={runConfirm}
+              disabled={verifyBusy}
+            >
+              {verifyBusy ? 'Verificando...' : 'Volver a verificar'}
+            </button>
+          </div>
+        )}
         <Link to="/" style={buttonStyle}>Volver a la tienda</Link>
       </section>
     );

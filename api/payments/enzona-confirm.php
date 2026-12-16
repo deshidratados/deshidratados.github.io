@@ -42,12 +42,14 @@ if ($transactionUuid === '' && $orderId === '') {
 
 try {
     list($paid, $status, $completeOk, $order) = enzona_confirm_payment($transactionUuid, $orderId);
+    $paymentStatus = $order && isset($order['payment_status']) ? (string) $order['payment_status'] : '';
     json_out([
         'ok'         => true,
         'paid'       => (bool) $paid,
         'status'     => $status,
         'completeOk' => (bool) $completeOk,
         'orderId'    => $order ? $order['id'] : ($orderId !== '' ? $orderId : null),
+        'paymentStatus' => $paymentStatus,
     ]);
 } catch (RuntimeException $e) {
     error_log('[enzona-confirm] ' . $e->getMessage());

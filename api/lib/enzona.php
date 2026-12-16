@@ -393,33 +393,40 @@ function enzona_create_payment(array $order, $returnUrl, $cancelUrl)
     $merchantOpId = enzona_new_merchant_op_id();
     $currency = 'CUP';
 
+    $amountNum = number_format(round((float) $amountCUP, 2), 2, '.', '');
+    // Enzona espera un entero (el ejemplo usa 1212). Evitamos valores muy
+    // grandes (p. ej. concatenar UUID+tiempo) porque pueden ser rechazados.
+    $invoiceNumeric = (int) substr((string) time(), -6) * 1000 + random_int(100, 999);
+    if ($invoiceNumeric <= 0) {
+        $invoiceNumeric = random_int(1000, 2147483647);
+    }
+
     $payload = [
-        'merchant_uuid' => $c['merchant_uuid'],
-        'description'   => 'Pedido Salud & Vida ' . substr($orderId, 0, 8),
-        'currency'      => $currency,
-        'amount'        => [
-            'total'   => $amountCUP,
+        'merchant_uuid'  => $c['merchant_uuid'],
+        'merchant_op_id' => (int) $merchantOpId,
+        'amount'         => [
+            'total'   => $amountNum,
             'details' => [
                 'shipping' => '0.00',
-                'tax'      => '0.00',
                 'discount' => '0.00',
+                'tax'      => '0.00',
                 'tip'      => '0.00',
             ],
         ],
+        'description'    => 'Pedido Salud y Vida ' . substr($orderId, 0, 8),
+        'return_url'     => $returnUrl,
+        'currency'       => $currency,
         // Una línea consolidada: Enzona exige que la suma de las líneas
         // coincida con el total del desglose.
         'items' => [[
-            'name'        => 'Pedido Salud & Vida',
-            'description' => 'Pedido ' . substr($orderId, 0, 8),
             'quantity'    => 1,
-            'price'       => $amountCUP,
+            'price'       => $amountNum,
+            'name'        => 'Pedido Salud y Vida',
+            'description' => 'Pedido ' . substr($orderId, 0, 8),
             'tax'         => '0.00',
         ]],
-        'merchant_op_id'      => $merchantOpId,
-        'invoice_number'      => $invoiceNo,
-        'return_url'          => $returnUrl,
-        'cancel_url'          => $cancelUrl !== '' ? $cancelUrl : $returnUrl,
-        'buyer_identity_code' => '',
+        'invoice_number' => $invoiceNumeric,
+        'cancel_url'     => $cancelUrl !== '' ? $cancelUrl : $returnUrl,
     ];
     if (!empty($c['terminal_id'])) {
         $payload['terminal_id'] = $c['terminal_id'];
@@ -433,7 +440,7 @@ function enzona_create_payment(array $order, $returnUrl, $cancelUrl)
             'Accept: application/json',
             'Authorization: Bearer ' . $token,
         ],
-        json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)
+        json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRESERVE_ZERO_FRACTION)
     );
 
     if ($status < 200 || $status >= 300) {
@@ -649,8 +656,12 @@ function enzona_verify_order(array $order, array $data)
             break;
         }
     }
-    if ($expectedOp !== '' && $gotOp !== '' && !hash_equals($expectedOp, $gotOp)) {
-        return 'La operación del pago no coincide con la del pedido.';
+    if ($expectedOp !== '' && $gotOp !== '') {
+        $normExpected = preg_replace('/\D/', '', $expectedOp);
+        $normGot = preg_replace('/\D/', '', $gotOp);
+        if ($normExpected !== '' && $normGot !== '' && !hash_equals($normExpected, $normGot)) {
+            return 'La operación del pago no coincide con la del pedido.';
+        }
     }
 
     return '';
