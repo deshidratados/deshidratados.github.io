@@ -69,8 +69,17 @@ export default function Header({ onCartOpen }) {
               <option key={c.code} value={c.code}>{c.flag} {c.code}</option>
             ))}
           </select>
-          <button className="cart-btn" onClick={onCartOpen}>
-            🧺 {itemCount > 0 && <span className="cart-total">{fmt(total)}</span>}
+          <button className="cart-btn" onClick={onCartOpen} aria-label="Abrir carrito">
+            <svg className="cart-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <circle cx="8" cy="21" r="1.2" />
+              <circle cx="19" cy="21" r="1.2" />
+              <path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12" />
+              <path d="M9 7.5v5.5" />
+              <path d="M13 7.5v5.5" />
+              <path d="M17 7.5v5.5" />
+              <path d="M6.8 10.2h12.5" />
+            </svg>
+            {itemCount > 0 && <span className="cart-total">{fmt(total)}</span>}
             <span className="cart-count" ref={countRef}>{itemCount}</span>
           </button>
           <button className={'burger' + (menu ? ' open' : '')} onClick={() => setMenu(!menu)} aria-label="Menú">

@@ -39,7 +39,7 @@ section{scroll-margin-top:96px}
 .site-header.scrolled{box-shadow:0 8px 24px rgba(30,36,16,.08)}
 .head-in{display:flex;align-items:center;gap:1.8rem;height:70px}
 .logo{display:inline-flex;align-items:center;gap:10px;line-height:1;min-width:0}
-.logo-img{height:36px;width:auto;flex:none;border-radius:4px;box-shadow:0 2px 8px rgba(0,0,0,.1)}
+.logo-img{height:36px;width:auto;flex:none;display:block;background:transparent}
 .logo-text{display:flex;flex-direction:column;line-height:1;min-width:0}
 .logo-lines{display:flex;flex-wrap:wrap;column-gap:.32em;font-family:var(--disp);font-size:1.5rem;font-weight:700;white-space:nowrap}
 .logo-text small{font-family:var(--mono);font-size:.5rem;letter-spacing:.26em;text-transform:uppercase;color:var(--ink2);font-weight:400;margin-top:6px}
@@ -54,6 +54,7 @@ nav.main a:hover::after{transform:scaleX(1);transform-origin:left}
 .cur-sel:hover{background:var(--paper)}
 .cart-btn{margin-left:auto;display:flex;align-items:center;gap:.6rem;border:1.5px solid var(--ink);border-radius:999px;padding:.5rem 1.05rem;background:var(--card);font-weight:700;font-size:.88rem;transition:transform .15s,background .2s}
 .cart-btn:hover{transform:translateY(-1px);background:var(--paper)}
+.cart-icon{flex:none;display:block;color:var(--ink)}
 /* Ancho reservado para que el total no cambie de tamaño entre monedas. */
 .cart-total{font-family:var(--mono);font-size:.8rem;min-width:7ch;text-align:right;display:inline-block}
 .cart-count{min-width:22px;height:22px;padding:0 6px;border-radius:999px;background:var(--terra);color:#fff;font-family:var(--mono);font-size:.68rem;display:grid;place-items:center}
@@ -289,7 +290,7 @@ nav.main a:hover::after{transform:scaleX(1);transform-origin:left}
 .drawer{position:fixed;top:0;right:0;bottom:0;width:min(430px,100%);background:var(--bg);z-index:160;border-left:2px solid var(--ink);transform:translateX(105%);transition:transform .45s cubic-bezier(.22,1,.36,1);display:flex;flex-direction:column}
 .drawer.open{transform:none}
 .drawer-head{display:flex;justify-content:space-between;align-items:center;padding:1.1rem 1.4rem;border-bottom:2px solid var(--ink);background:var(--paper)}
-.drawer-head h3{font-size:1.3rem}
+.drawer-head h3{font-size:1.15rem;font-family:var(--body);font-weight:700;letter-spacing:-.01em}
 .drawer-close{width:36px;height:36px;border:1.5px solid var(--ink);border-radius:50%;display:grid;place-items:center;transition:.2s}
 .drawer-close:hover{background:var(--terra);color:#fff}
 .cart-list{flex:1;overflow-y:auto;padding:1.1rem 1.4rem}
