@@ -735,9 +735,20 @@ function enzona_confirm_payment($transactionUuid, $orderId = '')
         null
     );
 
+    // Un fallo transitorio de red/HTTP no debe bloquear la confirmación.
     if ($getStatus < 200 || $getStatus >= 300) {
         error_log('[enzona] get-payment ' . $getStatus . ': ' . json_encode($statusData, JSON_UNESCAPED_UNICODE));
-        return [false, '', false, $order];
+        list($getStatus, $statusData) = enzona_http(
+            'GET',
+            $apiBase . '/payment/v1.0.0/payments/' . $uuidPath,
+            $authHeaders,
+            null
+        );
+    }
+
+    if ($getStatus < 200 || $getStatus >= 300) {
+        error_log('[enzona] get-payment-retry ' . $getStatus . ': ' . json_encode($statusData, JSON_UNESCAPED_UNICODE));
+        return [false, 'http_' . $getStatus, false, $order];
     }
 
     $state = enzona_payment_state($statusData);

@@ -56,6 +56,6 @@ try {
     $result = enzona_create_payment($order, $returnUrl, $cancelUrl);
     json_out($result);
 } catch (RuntimeException $e) {
-    error_log('[enzona-create] ' . $e->getMessage());
+    error_log('[enzona-create] order=' . $orderId . ' ' . $e->getMessage());
     fail($e->getMessage(), 502);
 }
