@@ -9,8 +9,8 @@ import { sendWelcomeEmail } from '../services/newsletter';
 
 const STEPS = [
   { n: '01', t: 'Cosecha', d: 'Compramos fruta y verdura de temporada directo a productores locales, en su punto exacto de maduración.' },
-  { n: '02', t: 'Selección y lavado', d: 'Cada pieza se revisa a mano. Lo que no sirve para venderse fresco, tampoco sirve para secarse.' },
-  { n: '03', t: 'Corte a mano', d: 'Cortamos en láminas y trozos parejos para que el secado sea uniforme en toda la charola.' },
+  { n: '02', t: 'Selección y lavado', d: 'Cada pieza se selecciona cuidadosamente. Las que no cumplen con nuestros estándares de calidad se descartan.' },
+  { n: '03', t: 'Corte a mano', d: 'Cortamos en láminas y trozos uniformes para que el secado sea homogéneo en toda la charola.' },
   { n: '04', t: 'Deshidratado lento', d: 'Entre 45 y 60 °C durante 8 a 20 horas. Baja temperatura y mucho tiempo: así se conservan color, aroma y nutrientes.' },
   { n: '05', t: 'Empaque', d: 'Al vacío o en bolsa compostable con sello hermético. Sin conservadores, sin sulfitos, sin trucos.' },
 ];
@@ -352,7 +352,7 @@ export function Footer() {
           </div>
           {lines.length > 0 && (
             <div>
-              <h4>Horario</h4>
+              <h4>Horario tienda física</h4>
               {lines.map(l => <p key={l}>{l}</p>)}
             </div>
           )}
