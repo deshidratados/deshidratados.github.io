@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { useCart } from '../context/CartContext';
 import { useShop } from '../data/shop';
 import { CURRENCIES, useCurrency } from '../data/currency';
@@ -57,6 +58,7 @@ export default function Header({ onCartOpen }) {
             <a href="#proceso">Proceso</a>
             <a href="#opiniones">Opiniones</a>
             <a href="#preguntas">Preguntas</a>
+            <Link to="/pedido">Mi pedido</Link>
           </nav>
           <select
             className="cur-sel"
@@ -91,6 +93,7 @@ export default function Header({ onCartOpen }) {
           <a href="#proceso" onClick={() => setMenu(false)}>Proceso</a>
           <a href="#opiniones" onClick={() => setMenu(false)}>Opiniones</a>
           <a href="#preguntas" onClick={() => setMenu(false)}>Preguntas</a>
+          <Link to="/pedido" onClick={() => setMenu(false)}>Mi pedido</Link>
         </nav>
       </header>
     </>

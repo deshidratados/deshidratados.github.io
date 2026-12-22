@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSearchParams, Link } from 'react-router-dom';
 import { useCart } from '../context/CartContext';
 import { DATA_SOURCE } from '../data/supabase';
@@ -27,12 +27,49 @@ const buttonStyle = {
 };
 
 function OrderNumber({ orderId }) {
+  const [copied, setCopied] = useState(false);
   if (!orderId) return null;
+
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(orderId);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
+    } catch {
+      // Fallback simple para navegadores sin clipboard API.
+      const el = document.createElement('textarea');
+      el.value = orderId;
+      document.body.appendChild(el);
+      el.select();
+      document.execCommand('copy');
+      document.body.removeChild(el);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
+    }
+  };
+
   return (
-    <p style={{ fontSize: '13px', color: '#5D6850', marginBottom: '24px' }}>
-      Número de pedido:{' '}
-      <code style={{ background: '#ECEEE0', padding: '4px 8px', borderRadius: '4px' }}>{orderId}</code>
-    </p>
+    <div style={{ marginBottom: '24px' }}>
+      <p style={{ fontSize: '13px', color: '#5D6850', marginBottom: '8px' }}>
+        Número de pedido:{' '}
+        <code style={{ background: '#ECEEE0', padding: '4px 8px', borderRadius: '4px' }}>{orderId}</code>
+      </p>
+      <div style={{ display: 'flex', gap: '10px', justifyContent: 'center', flexWrap: 'wrap' }}>
+        <button
+          type="button"
+          onClick={copy}
+          style={{ background: 'none', border: '1px solid #d8d2ca', borderRadius: 8, padding: '6px 10px', cursor: 'pointer', fontSize: 12, color: '#5D6850' }}
+        >
+          {copied ? 'Copiado' : 'Copiar número'}
+        </button>
+        <Link
+          to={`/pedido?order=${encodeURIComponent(orderId)}`}
+          style={{ border: '1px solid #d8d2ca', borderRadius: 8, padding: '6px 10px', fontSize: 12, color: '#5D6850', textDecoration: 'none' }}
+        >
+          Consultar estado del pedido
+        </Link>
+      </div>
+    </div>
   );
 }
 
@@ -65,6 +102,9 @@ export default function PaymentResult({ type }) {
     type === 'exito' && canConfirm ? 'checking' : 'idle'
   );
   const [verifyBusy, setVerifyBusy] = useState(false);
+  const autoTries = useRef(0);
+  const MAX_AUTO_TRIES = 10;
+  const AUTO_RETRY_MS = 6000;
 
   useEffect(() => {
     if (verify === 'paid' && !cleared) {
@@ -74,10 +114,10 @@ export default function PaymentResult({ type }) {
   }, [verify, cleared, clearCart]);
 
   const runConfirm = useCallback(async () => {
-    if (type !== 'exito' || !canConfirm) return;
+    if (type !== 'exito' || !canConfirm) return 'idle';
     if (DATA_SOURCE !== 'api' && !transactionUuid) {
       setVerify('idle');
-      return;
+      return 'idle';
     }
     setVerifyBusy(true);
     try {
@@ -97,15 +137,14 @@ export default function PaymentResult({ type }) {
           })();
 
       if (data.orderId) setOrderId(data.orderId);
-      if (data.paid) {
-        setVerify('paid');
-      } else if ((data.paymentStatus || '').toLowerCase() === 'fallido') {
-        setVerify('failed');
-      } else {
-        setVerify('pending');
-      }
+      const status = data.paid
+        ? 'paid'
+        : ((data.paymentStatus || '').toLowerCase() === 'fallido' ? 'failed' : 'pending');
+      setVerify(status);
+      return status;
     } catch {
       setVerify('pending');
+      return 'pending';
     } finally {
       setVerifyBusy(false);
     }
@@ -114,11 +153,22 @@ export default function PaymentResult({ type }) {
   useEffect(() => {
     if (type !== 'exito' || !canConfirm) return;
     let cancelled = false;
-    (async () => {
+    let timer = null;
+
+    const attempt = async () => {
       if (cancelled) return;
-      await runConfirm();
-    })();
-    return () => { cancelled = true; };
+      const status = await runConfirm();
+      if (cancelled) return;
+      // Reintento automático mientras siga pendiente (p. ej. 1116/401 temporal).
+      // Se detiene al quedar pagado/fallido o al agotar intentos.
+      if (status === 'pending' && autoTries.current < MAX_AUTO_TRIES) {
+        autoTries.current += 1;
+        timer = setTimeout(attempt, AUTO_RETRY_MS);
+      }
+    };
+
+    attempt();
+    return () => { cancelled = true; if (timer) clearTimeout(timer); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [type, transactionUuid, orderFromUrl, canConfirm]);
 
@@ -164,7 +214,7 @@ export default function PaymentResult({ type }) {
             </>
           ) : (
             <>
-              Estamos confirmando tu pago con Enzona. Si ya pagaste, el pedido se
+              Estamos confirmando tu pago con Enzona automáticamente. Si ya pagaste, el pedido se
               marcará como pagado en breve.<br />
               Te contactaremos por WhatsApp o teléfono para coordinar la entrega.
             </>

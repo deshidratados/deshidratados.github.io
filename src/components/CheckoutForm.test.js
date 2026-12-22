@@ -41,7 +41,8 @@ function setup() {
     />
   );
   fireEvent.change(screen.getByLabelText('Tu nombre'), { target: { value: 'Ana' } });
-  fireEvent.change(screen.getByLabelText('Tu teléfono'), { target: { value: '55555555' } });
+  fireEvent.change(screen.getByLabelText('País'), { target: { value: 'CU' } });
+  fireEvent.change(screen.getByLabelText('Tu teléfono'), { target: { value: '51234567' } });
   return { ...view, onPlaced, onClose };
 }
 

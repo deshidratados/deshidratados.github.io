@@ -6,51 +6,65 @@ import { createEnzonaPayment } from '../data/api';
 
 // Países con su código ISO, prefijo telefónico y bandera.
 // Cuba va primero: es el mercado principal y el punto de entrega siempre.
+// min/max = dígitos nacionales (lo que escribe el cliente, sin prefijo).
 const COUNTRIES = [
-  { region: 'CU', dial: '53', flag: '🇨🇺', name: 'Cuba' },
-  { region: 'MX', dial: '52', flag: '🇲🇽', name: 'México' },
-  { region: 'US', dial: '1', flag: '🇺🇸', name: 'Estados Unidos' },
-  { region: 'ES', dial: '34', flag: '🇪🇸', name: 'España' },
-  { region: 'GT', dial: '502', flag: '🇬🇹', name: 'Guatemala' },
-  { region: 'SV', dial: '503', flag: '🇸🇻', name: 'El Salvador' },
-  { region: 'HN', dial: '504', flag: '🇭🇳', name: 'Honduras' },
-  { region: 'NI', dial: '505', flag: '🇳🇮', name: 'Nicaragua' },
-  { region: 'CR', dial: '506', flag: '🇨🇷', name: 'Costa Rica' },
-  { region: 'PA', dial: '507', flag: '🇵🇦', name: 'Panamá' },
-  { region: 'DO', dial: '1809', flag: '🇩🇴', name: 'R. Dominicana' },
-  { region: 'CO', dial: '57', flag: '🇨🇴', name: 'Colombia' },
-  { region: 'VE', dial: '58', flag: '🇻🇪', name: 'Venezuela' },
-  { region: 'EC', dial: '593', flag: '🇪🇨', name: 'Ecuador' },
-  { region: 'PE', dial: '51', flag: '🇵🇪', name: 'Perú' },
-  { region: 'BO', dial: '591', flag: '🇧🇴', name: 'Bolivia' },
-  { region: 'CL', dial: '56', flag: '🇨🇱', name: 'Chile' },
-  { region: 'AR', dial: '54', flag: '🇦🇷', name: 'Argentina' },
-  { region: 'UY', dial: '598', flag: '🇺🇾', name: 'Uruguay' },
-  { region: 'PY', dial: '595', flag: '🇵🇾', name: 'Paraguay' },
-  { region: 'BR', dial: '55', flag: '🇧🇷', name: 'Brasil' },
-  { region: 'CA', dial: '1', flag: '🇨🇦', name: 'Canadá' },
-  { region: 'PT', dial: '351', flag: '🇵🇹', name: 'Portugal' },
-  { region: 'FR', dial: '33', flag: '🇫🇷', name: 'Francia' },
-  { region: 'DE', dial: '49', flag: '🇩🇪', name: 'Alemania' },
-  { region: 'IT', dial: '39', flag: '🇮🇹', name: 'Italia' },
-  { region: 'GB', dial: '44', flag: '🇬🇧', name: 'Reino Unido' },
-  { region: 'IE', dial: '353', flag: '🇮🇪', name: 'Irlanda' },
-  { region: 'NL', dial: '31', flag: '🇳🇱', name: 'Países Bajos' },
-  { region: 'BE', dial: '32', flag: '🇧🇪', name: 'Bélgica' },
-  { region: 'CH', dial: '41', flag: '🇨🇭', name: 'Suiza' },
-  { region: 'SE', dial: '46', flag: '🇸🇪', name: 'Suecia' },
-  { region: 'NO', dial: '47', flag: '🇳🇴', name: 'Noruega' },
-  { region: 'PL', dial: '48', flag: '🇵🇱', name: 'Polonia' },
-  { region: 'GR', dial: '30', flag: '🇬🇷', name: 'Grecia' },
-  { region: 'MA', dial: '212', flag: '🇲🇦', name: 'Marruecos' },
-  { region: 'AE', dial: '971', flag: '🇦🇪', name: 'Emiratos Árabes' },
-  { region: 'IL', dial: '972', flag: '🇮🇱', name: 'Israel' },
-  { region: 'IN', dial: '91', flag: '🇮🇳', name: 'India' },
-  { region: 'JP', dial: '81', flag: '🇯🇵', name: 'Japón' },
-  { region: 'AU', dial: '61', flag: '🇦🇺', name: 'Australia' },
-  { region: 'NZ', dial: '64', flag: '🇳🇿', name: 'Nueva Zelanda' },
-  { region: 'ZA', dial: '27', flag: '🇿🇦', name: 'Sudáfrica' }
+  { region: 'CU', dial: '53',   flag: '🇨🇺', name: 'Cuba',           min: 8,  max: 8 },
+  { region: 'MX', dial: '52',   flag: '🇲🇽', name: 'México',         min: 10, max: 10 },
+  { region: 'US', dial: '1',    flag: '🇺🇸', name: 'Estados Unidos', min: 10, max: 10 },
+  { region: 'ES', dial: '34',   flag: '🇪🇸', name: 'España',         min: 9,  max: 9 },
+  { region: 'GT', dial: '502',  flag: '🇬🇹', name: 'Guatemala',      min: 8,  max: 8 },
+  { region: 'SV', dial: '503',  flag: '🇸🇻', name: 'El Salvador',    min: 8,  max: 8 },
+  { region: 'HN', dial: '504',  flag: '🇭🇳', name: 'Honduras',       min: 8,  max: 8 },
+  { region: 'NI', dial: '505',  flag: '🇳🇮', name: 'Nicaragua',      min: 8,  max: 8 },
+  { region: 'CR', dial: '506',  flag: '🇨🇷', name: 'Costa Rica',     min: 8,  max: 8 },
+  { region: 'PA', dial: '507',  flag: '🇵🇦', name: 'Panamá',         min: 8,  max: 8 },
+  { region: 'DO', dial: '1809', flag: '🇩🇴', name: 'R. Dominicana',  min: 7,  max: 7 },
+  { region: 'CO', dial: '57',   flag: '🇨🇴', name: 'Colombia',       min: 10, max: 10 },
+  { region: 'VE', dial: '58',   flag: '🇻🇪', name: 'Venezuela',      min: 10, max: 10 },
+  { region: 'EC', dial: '593',  flag: '🇪🇨', name: 'Ecuador',        min: 9,  max: 9 },
+  { region: 'PE', dial: '51',   flag: '🇵🇪', name: 'Perú',           min: 9,  max: 9 },
+  { region: 'BO', dial: '591',  flag: '🇧🇴', name: 'Bolivia',        min: 8,  max: 8 },
+  { region: 'CL', dial: '56',   flag: '🇨🇱', name: 'Chile',          min: 9,  max: 9 },
+  { region: 'AR', dial: '54',   flag: '🇦🇷', name: 'Argentina',      min: 10, max: 10 },
+  { region: 'UY', dial: '598',  flag: '🇺🇾', name: 'Uruguay',        min: 8,  max: 8 },
+  { region: 'PY', dial: '595',  flag: '🇵🇾', name: 'Paraguay',       min: 9,  max: 9 },
+  { region: 'BR', dial: '55',   flag: '🇧🇷', name: 'Brasil',         min: 10, max: 11 },
+  { region: 'CA', dial: '1',    flag: '🇨🇦', name: 'Canadá',         min: 10, max: 10 },
+  { region: 'PT', dial: '351',  flag: '🇵🇹', name: 'Portugal',       min: 9,  max: 9 },
+  { region: 'FR', dial: '33',   flag: '🇫🇷', name: 'Francia',        min: 9,  max: 9 },
+  { region: 'DE', dial: '49',   flag: '🇩🇪', name: 'Alemania',       min: 10, max: 11 },
+  { region: 'IT', dial: '39',   flag: '🇮🇹', name: 'Italia',         min: 9,  max: 10 },
+  { region: 'GB', dial: '44',   flag: '🇬🇧', name: 'Reino Unido',    min: 10, max: 10 },
+  { region: 'IE', dial: '353',  flag: '🇮🇪', name: 'Irlanda',        min: 9,  max: 9 },
+  { region: 'NL', dial: '31',   flag: '🇳🇱', name: 'Países Bajos',   min: 9,  max: 9 },
+  { region: 'BE', dial: '32',   flag: '🇧🇪', name: 'Bélgica',        min: 9,  max: 9 },
+  { region: 'CH', dial: '41',   flag: '🇨🇭', name: 'Suiza',          min: 9,  max: 9 },
+  { region: 'SE', dial: '46',   flag: '🇸🇪', name: 'Suecia',         min: 9,  max: 9 },
+  { region: 'NO', dial: '47',   flag: '🇳🇴', name: 'Noruega',        min: 8,  max: 8 },
+  { region: 'PL', dial: '48',   flag: '🇵🇱', name: 'Polonia',        min: 9,  max: 9 },
+  { region: 'GR', dial: '30',   flag: '🇬🇷', name: 'Grecia',         min: 10, max: 10 },
+  { region: 'MA', dial: '212',  flag: '🇲🇦', name: 'Marruecos',      min: 9,  max: 9 },
+  { region: 'AE', dial: '971',  flag: '🇦🇪', name: 'Emiratos Árabes',min: 9,  max: 9 },
+  { region: 'IL', dial: '972',  flag: '🇮🇱', name: 'Israel',         min: 9,  max: 9 },
+  { region: 'IN', dial: '91',   flag: '🇮🇳', name: 'India',          min: 10, max: 10 },
+  { region: 'JP', dial: '81',   flag: '🇯🇵', name: 'Japón',          min: 10, max: 10 },
+  { region: 'AU', dial: '61',   flag: '🇦🇺', name: 'Australia',      min: 9,  max: 9 },
+  { region: 'NZ', dial: '64',   flag: '🇳🇿', name: 'Nueva Zelanda',  min: 8,  max: 10 },
+  { region: 'ZA', dial: '27',   flag: '🇿🇦', name: 'Sudáfrica',      min: 9,  max: 9 }
 ];
+
+function phoneError(digits, country) {
+  const min = country.min || 6;
+  const max = country.max || 12;
+  if (!digits) return 'Escribe tu número de teléfono.';
+  if (digits.length < min || digits.length > max) {
+    if (min === max) {
+      return `Para ${country.name} el número debe tener ${min} dígitos (sin el +${country.dial}).`;
+    }
+    return `Para ${country.name} el número debe tener entre ${min} y ${max} dígitos (sin el +${country.dial}).`;
+  }
+  return '';
+}
 
 // Detecta el país del navegador (ej. "es-CU" → CU, "es-ES" → ES) y regresa su código.
 // Si no reconoce el país, deja Cuba: es el mercado principal de la tienda.
@@ -106,13 +120,15 @@ export default function CheckoutForm({ items, total, onPlaced, onClose, isOpen }
 
   const digits = phone.replace(/\D/g, '');
   const buyer = COUNTRIES.find(c => c.region === region) || COUNTRIES[0];
+  const phoneIssue = phoneError(digits, buyer);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (state === 'saving' || state === 'redirecting') return;
-    if (digits.length < 7) {
+    const phoneIssueNow = phoneError(digits, buyer);
+    if (phoneIssueNow) {
       setState('error');
-      setNote('Escribe un número de teléfono válido (al menos 7 dígitos).');
+      setNote(phoneIssueNow);
       return;
     }
     if (paymentMethod === 'enzona' && !enzonaEnabled) {
@@ -165,7 +181,7 @@ export default function CheckoutForm({ items, total, onPlaced, onClose, isOpen }
         // El mensaje de WhatsApp ya está preparado, pero no vaciamos la
         // canasta: el cliente puede reintentar guardar el pedido.
         setState('error');
-        setNote('No pudimos guardar tu pedido en línea, pero tu mensaje de WhatsApp ya está listo.');
+        setNote(res.error || 'No pudimos guardar tu pedido en línea, pero tu mensaje de WhatsApp ya está listo.');
       }
       return;
     }
@@ -182,7 +198,7 @@ export default function CheckoutForm({ items, total, onPlaced, onClose, isOpen }
 
       if (!res.ok) {
         setState('error');
-        setNote('No pudimos guardar tu pedido. Inténtalo de nuevo.');
+        setNote(res.error || 'No pudimos guardar tu pedido. Inténtalo de nuevo.');
         return;
       }
 
@@ -217,7 +233,7 @@ export default function CheckoutForm({ items, total, onPlaced, onClose, isOpen }
 
           if (!res.ok || !res.data?.id) {
             setState('error');
-            setNote('No pudimos crear el pedido para Enzona. Inténtalo de nuevo o elige pagar por WhatsApp.');
+            setNote(res.error || 'No pudimos crear el pedido para Enzona. Inténtalo de nuevo o elige pagar por WhatsApp.');
             return;
           }
 
@@ -317,12 +333,16 @@ export default function CheckoutForm({ items, total, onPlaced, onClose, isOpen }
         </select>
         <input
           value={phone}
-          onChange={e => setPhone(e.target.value)}
-          placeholder="33 1234 5678"
+          onChange={e => {
+            const max = (buyer.max || 12) + 2;
+            const next = e.target.value.replace(/[^\d\s-]/g, '').slice(0, max + 4);
+            setPhone(next);
+          }}
+          placeholder={buyer.region === 'CU' ? '5 123 4567' : 'Número de teléfono'}
           aria-label="Tu teléfono"
           inputMode="tel"
           required
-          maxLength={20}
+          maxLength={(buyer.max || 12) + 4}
         />
       </div>
       {buyer.region !== 'CU' && (

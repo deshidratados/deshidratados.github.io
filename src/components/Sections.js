@@ -339,6 +339,7 @@ export function Footer() {
             <a href="#proceso">Nuestro proceso</a>
             <a href="#opiniones">Opiniones</a>
             <a href="#preguntas">Preguntas frecuentes</a>
+            <Link to="/pedido">Consultar pedido</Link>
           </div>
           <div>
             <h4>Contacto</h4>

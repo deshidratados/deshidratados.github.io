@@ -70,6 +70,13 @@ export async function createOrder(payload) {
   return data.order;
 }
 
+export async function getOrderStatus(orderId, phone) {
+  return request('/order-status.php', {
+    method: 'POST',
+    body: { order_id: orderId, phone },
+  });
+}
+
 // ---------------- Pagos ----------------
 
 export async function createEnzonaPayment(orderId, returnUrl, cancelUrl) {

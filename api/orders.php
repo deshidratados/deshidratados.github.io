@@ -12,11 +12,55 @@ require_same_origin();
 
 $body = body_json();
 
+function validate_phone(string $phone): bool
+{
+    $phone = preg_replace('/[\s\-()]/', '', $phone);
+    if (!preg_match('/^\+[1-9]\d{6,14}$/', $phone)) {
+        return false;
+    }
+    // Reglas por prefijo (dígitos nacionales = total - prefijo).
+    $rules = [
+        '53' => [8, 8],   // Cuba
+        '52' => [10, 10], // México
+        '34' => [9, 9],   // España
+        '502' => [8, 8], '503' => [8, 8], '504' => [8, 8], '505' => [8, 8],
+        '506' => [8, 8], '507' => [8, 8], '591' => [8, 8], '598' => [8, 8],
+        '593' => [9, 9], '51' => [9, 9], '56' => [9, 9], '351' => [9, 9],
+        '33' => [9, 9], '353' => [9, 9], '31' => [9, 9], '32' => [9, 9],
+        '41' => [9, 9], '46' => [9, 9], '48' => [9, 9], '212' => [9, 9],
+        '971' => [9, 9], '972' => [9, 9], '61' => [9, 9], '27' => [9, 9],
+        '57' => [10, 10], '58' => [10, 10], '54' => [10, 10], '30' => [10, 10],
+        '91' => [10, 10], '81' => [10, 10], '44' => [10, 10], '86' => [11, 11],
+        '595' => [9, 9], '49' => [10, 11], '39' => [9, 10], '55' => [10, 11],
+        '64' => [8, 10], '47' => [8, 8],
+        '1809' => [7, 7], '1829' => [7, 7], '1849' => [7, 7], // R. Dominicana
+        '1' => [10, 10], // US/CA
+        '7' => [10, 10], // RU
+    ];
+    // Probar prefijos más largos primero.
+    $prefixes = array_keys($rules);
+    usort($prefixes, function ($a, $b) { return strlen((string) $b) - strlen((string) $a); });
+    foreach ($prefixes as $prefix) {
+        $p = (string) $prefix;
+        if (strpos($phone, '+' . $p) === 0) {
+            $national = strlen($phone) - 1 - strlen($p);
+            $rule = $rules[$prefix];
+            return $national >= $rule[0] && $national <= $rule[1];
+        }
+    }
+    // Prefijos no listados: aceptar rango internacional razonable.
+    $national = strlen($phone) - 1;
+    return $national >= 6 && $national <= 14;
+}
+
 $customerName = clean_str(isset($body['customer_name']) ? $body['customer_name'] : '', 160);
 if ($customerName === '') {
     fail('Falta el nombre del cliente.', 422);
 }
-$phone = clean_str(isset($body['phone']) ? $body['phone'] : '', 40);
+$phone = preg_replace('/[\s\-()]/', '', clean_str(isset($body['phone']) ? $body['phone'] : '', 40));
+if (!validate_phone($phone)) {
+    fail('El número de teléfono no es válido para el país seleccionado.', 422);
+}
 
 $rawItems = isset($body['items']) ? $body['items'] : null;
 if (!is_array($rawItems) || count($rawItems) === 0) {

@@ -318,15 +318,17 @@ function enzona_detail_json(array $order, array $state, array $statusData, array
     return json_encode($detail, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
 }
 
-function enzona_mark_paid(array $order, array $state, array $statusData)
+function enzona_mark_paid(array $order, array $state, array $statusData, array $extra = [])
 {
     if ($order['payment_status'] === 'pagado') {
         return $order;
     }
+    $extra['result'] = 'paid';
+    $paidAt = !empty($statusData['updated_at']) ? to_db_dt($statusData['updated_at']) : to_db_dt(gmdate('c'));
     update_row('orders', [
         'payment_status' => 'pagado',
-        'paid_at'        => to_db_dt(gmdate('c')),
-        'payment_detail' => enzona_detail_json($order, $state, $statusData, ['result' => 'paid']),
+        'paid_at'        => $paidAt,
+        'payment_detail' => enzona_detail_json($order, $state, $statusData, $extra),
     ], 'id = ?', [$order['id']]);
     $order['payment_status'] = 'pagado';
     return $order;
@@ -444,8 +446,29 @@ function enzona_create_payment(array $order, $returnUrl, $cancelUrl)
     );
 
     if ($status < 200 || $status >= 300) {
+        $detail = '';
+        if (is_array($data)) {
+            foreach (['message', 'description', 'detail', 'error_description', 'error'] as $k) {
+                if (isset($data[$k]) && is_scalar($data[$k]) && trim((string) $data[$k]) !== '') {
+                    $detail = (string) $data[$k];
+                    break;
+                }
+            }
+            if ($detail === '' && isset($data['fault']) && is_array($data['fault'])) {
+                foreach (['message', 'description'] as $k) {
+                    if (isset($data['fault'][$k]) && is_scalar($data['fault'][$k])) {
+                        $detail = trim((string) $data['fault'][$k]);
+                        break;
+                    }
+                }
+            }
+        }
         error_log('[enzona] create-payment ' . $status . ': ' . json_encode($data, JSON_UNESCAPED_UNICODE));
-        throw new RuntimeException('Enzona rechazó la creación del pago.');
+        $msg = 'Enzona rechazó la creación del pago (HTTP ' . $status . ')';
+        if ($detail !== '') {
+            $msg .= ': ' . mb_substr($detail, 0, 180);
+        }
+        throw new RuntimeException($msg);
     }
 
     $transactionUuid = isset($data['transaction_uuid']) ? (string) $data['transaction_uuid'] : '';
@@ -668,6 +691,59 @@ function enzona_verify_order(array $order, array $data)
 }
 
 /**
+ * Consulta el estado de un pago (solo GET, nunca modifica la transacción).
+ *
+ * El gateway de producción (api.enzona.net) devuelve a veces 401
+ * "Invalid Credentials" de forma intermitente aunque el token sea válido.
+ * En ese caso consultamos el estado en el gateway de respaldo de Enzona,
+ * que sirve los mismos datos de este comercio. El origen se devuelve para
+ * que el llamador valide importe/moneda/operación antes de marcar pagado.
+ *
+ * Devuelve [httpStatus, data, source].
+ */
+function enzona_get_payment_status($transactionUuid, $token, $apiBase)
+{
+    $uuidPath = rawurlencode((string) $transactionUuid);
+    $headers = [
+        'Accept: application/json',
+        'Authorization: Bearer ' . $token,
+    ];
+
+    list($status, $data) = enzona_http(
+        'GET',
+        $apiBase . '/payment/v1.0.0/payments/' . $uuidPath,
+        $headers,
+        null
+    );
+
+    if ($status === 401) {
+        // Reintentar con un token recién emitido antes de usar el respaldo.
+        $token = enzona_token();
+        $headers['Authorization'] = 'Bearer ' . $token;
+        list($status, $data) = enzona_http(
+            'GET',
+            $apiBase . '/payment/v1.0.0/payments/' . $uuidPath,
+            $headers,
+            null
+        );
+        if ($status === 401 && strpos($apiBase, 'apisandbox.enzona.net') === false) {
+            list($fbStatus, $fbData) = enzona_http(
+                'GET',
+                'https://apisandbox.enzona.net/payment/v1.0.0/payments/' . $uuidPath,
+                $headers,
+                null
+            );
+            if ($fbStatus >= 200 && $fbStatus < 300) {
+                return [$fbStatus, $fbData, 'https://apisandbox.enzona.net'];
+            }
+            error_log('[enzona] get-payment-fallback ' . $fbStatus . ': ' . json_encode($fbData, JSON_UNESCAPED_UNICODE));
+        }
+    }
+
+    return [$status, $data, $apiBase];
+}
+
+/**
  * Cierra/consulta una transacción y marca el pedido si Enzona confirma.
  * Devuelve [paid, status, completeOk, order|null].
  */
@@ -728,23 +804,7 @@ function enzona_confirm_payment($transactionUuid, $orderId = '')
     ];
 
     // 1) Consultar el estado real. El retorno del navegador no prueba nada.
-    list($getStatus, $statusData) = enzona_http(
-        'GET',
-        $apiBase . '/payment/v1.0.0/payments/' . $uuidPath,
-        $authHeaders,
-        null
-    );
-
-    // Un fallo transitorio de red/HTTP no debe bloquear la confirmación.
-    if ($getStatus < 200 || $getStatus >= 300) {
-        error_log('[enzona] get-payment ' . $getStatus . ': ' . json_encode($statusData, JSON_UNESCAPED_UNICODE));
-        list($getStatus, $statusData) = enzona_http(
-            'GET',
-            $apiBase . '/payment/v1.0.0/payments/' . $uuidPath,
-            $authHeaders,
-            null
-        );
-    }
+    list($getStatus, $statusData, $statusSource) = enzona_get_payment_status($transactionUuid, $token, $apiBase);
 
     if ($getStatus < 200 || $getStatus >= 300) {
         error_log('[enzona] get-payment-retry ' . $getStatus . ': ' . json_encode($statusData, JSON_UNESCAPED_UNICODE));
@@ -752,9 +812,25 @@ function enzona_confirm_payment($transactionUuid, $orderId = '')
     }
 
     $state = enzona_payment_state($statusData);
+    $usedFallback = ($statusSource !== $apiBase);
 
     if ($state['paid']) {
-        $order = enzona_mark_paid($order, $state, $statusData);
+        // Si la confirmación vino del gateway de respaldo, validamos también
+        // importe, moneda y merchant_op_id antes de marcar el pedido pagado.
+        $paidExtra = [];
+        if ($usedFallback) {
+            $mismatch = enzona_verify_order($order, $statusData);
+            if ($mismatch !== '') {
+                error_log('[enzona] Verificación fallida pedido ' . $order['id'] . ': ' . $mismatch);
+                enzona_save_status($order, $state, $statusData, [
+                    'verification_error' => $mismatch,
+                    'verified_via'       => $statusSource,
+                ]);
+                return [false, 'mismatch', false, $order];
+            }
+            $paidExtra['verified_via'] = $statusSource;
+        }
+        $order = enzona_mark_paid($order, $state, $statusData, $paidExtra);
         return [true, enzona_state_label($state), false, $order];
     }
 
@@ -808,17 +884,25 @@ function enzona_confirm_payment($transactionUuid, $orderId = '')
 
     // 4) El cierre no devolvió 1111: confirmar el estado real antes de
     // decidir. Si se cobró pero la respuesta se perdió, aquí se detecta.
-    list($checkStatus, $checkData) = enzona_http(
-        'GET',
-        $apiBase . '/payment/v1.0.0/payments/' . $uuidPath,
-        $authHeaders,
-        null
-    );
+    list($checkStatus, $checkData, $checkSource) = enzona_get_payment_status($transactionUuid, $token, $apiBase);
 
     if ($checkStatus >= 200 && $checkStatus < 300) {
         $checkState = enzona_payment_state($checkData);
         if ($checkState['paid']) {
-            $order = enzona_mark_paid($order, $checkState, $checkData);
+            $paidExtra = [];
+            if ($checkSource !== $apiBase) {
+                $mismatch = enzona_verify_order($order, $checkData);
+                if ($mismatch !== '') {
+                    error_log('[enzona] Verificación fallida pedido ' . $order['id'] . ': ' . $mismatch);
+                    enzona_save_status($order, $checkState, $checkData, [
+                        'verification_error' => $mismatch,
+                        'verified_via'       => $checkSource,
+                    ]);
+                    return [false, 'mismatch', $completeOk, $order];
+                }
+                $paidExtra['verified_via'] = $checkSource;
+            }
+            $order = enzona_mark_paid($order, $checkState, $checkData, $paidExtra);
             return [true, enzona_state_label($checkState), $completeOk, $order];
         }
         if ($checkState['failed']) {

@@ -12,6 +12,7 @@ import LegalPage from './components/LegalPage';
 import AdminApp from './admin/AdminApp';
 import { CurrencyProvider } from './data/currency';
 import PaymentResult from './components/PaymentResult';
+import OrderStatus from './components/OrderStatus';
 import './App.css';
 
 function Home() {
@@ -66,8 +67,9 @@ function Store() {
           <Route path="pago/exito" element={<PaymentResult type="exito" />} />
           <Route path="pago/cancelado" element={<PaymentResult type="cancelado" />} />
           <Route path="pago/fallido" element={<PaymentResult type="fallido" />} />
-          <Route path="*" element={<Home />} />
+          <Route path="pedido" element={<OrderStatus />} />
           <Route path="doc/:slug" element={<LegalPage />} />
+          <Route path="*" element={<Home />} />
         </Routes>
       </main>
       <Footer />
